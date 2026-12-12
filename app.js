@@ -448,11 +448,11 @@ function mountInsp() {
 function sigPad(cv) {
   const r = cv.getBoundingClientRect(), dpr = Math.max(1, window.devicePixelRatio || 1);
   cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
-  const x = cv.getContext('2d'); x.scale(dpr, dpr); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0d2a6b'; x.lineWidth = 2.4;
+  const x = cv.getContext('2d'); x.scale(dpr, dpr); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0d2a6b'; x.lineWidth = 3;
   let drawing = false, last = null, dirty = false;
   const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   cv.addEventListener('pointerdown', e => { drawing = true; last = pt(e); cv.setPointerCapture(e.pointerId); x.beginPath(); x.arc(last[0], last[1], 1.1, 0, 7); x.fillStyle = '#0d2a6b'; x.fill(); dirty = true; e.preventDefault(); });
-  cv.addEventListener('pointermove', e => { if (!drawing) return; const p = pt(e); x.lineWidth = e.pressure && e.pointerType === 'pen' ? 1.2 + e.pressure * 2.5 : 2.4; x.beginPath(); x.moveTo(last[0], last[1]); x.lineTo(p[0], p[1]); x.stroke(); last = p; e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { if (!drawing) return; const p = pt(e); x.lineWidth = e.pressure && e.pointerType === 'pen' ? 1.6 + e.pressure * 2.8 : 3; x.beginPath(); x.moveTo(last[0], last[1]); x.lineTo(p[0], p[1]); x.stroke(); last = p; e.preventDefault(); });
   const end = () => { drawing = false; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   return { clear() { x.clearRect(0, 0, cv.width, cv.height); dirty = false; }, get dirty() { return dirty; }, png() { const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o.width, o.height); ox.drawImage(cv, 0, 0); return { img: o.toDataURL('image/png'), w: o.width, h: o.height }; } };
 }
@@ -563,72 +563,68 @@ function shrink(d, maxW, maxH, png) {
 const colPx = w => Math.round(w * 7 + 5);
 function estStyle(h) { const X = XLSX_MINI.S; return vencido(h) ? X.open : h.estado === 'cerrado' ? X.closed : h.estado === 'proceso' ? X.proc : X.open; }
 const estTxt = h => vencido(h) ? 'Vencido' : ESTADOS[h.estado] || 'Abierto';
+// Recorta el espacio en blanco alrededor de una firma para que llene su celda.
+function cropSig(d) {
+  return new Promise(res => { const im = new Image(); im.onload = () => {
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const px = x.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < c.height; y += 2) for (let xx = 0; xx < c.width; xx += 2) { const k = (y * c.width + xx) * 4; if (px[k] < 200 || px[k + 1] < 200 || px[k + 2] < 200) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    if (x1 <= x0) { res(d); return; } const pd = 12; x0 = Math.max(0, x0 - pd); y0 = Math.max(0, y0 - pd); x1 = Math.min(c.width, x1 + pd); y1 = Math.min(c.height, y1 + pd);
+    const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0; const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o.width, o.height); ox.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height); res(o.toDataURL('image/png'));
+  }; im.onerror = () => res(d); im.src = d; });
+}
 async function xlsOne(i) {
-  const X = XLSX_MINI.S;
   toast('Generando Excel…');
-  // Hoja "Informe": misma estructura del INFORME SEMANAL guía (8 columnas A–H).
-  const cols = [11.54, 9.82, 54.73, 35.82, 27.18, 11.54, 15.45, 14.45];
-  const rows = [], heights = {}, merges = [], images = [];
-  const B = X.tBox;
-  rows[0] = [{ v: '', s: B }, { v: '', s: B }, { v: String(S.cfg.finca || '').toUpperCase(), s: X.tTitle }, ...Array(5).fill({ v: '', s: X.tTitle })]; heights[0] = 23.5;
-  rows[1] = [{ v: '', s: B }, { v: '', s: B }, { v: 'INFORME SEMANAL', s: X.tSub }, ...Array(5).fill({ v: '', s: X.tSub })]; heights[1] = 44.5;
-  rows[2] = Array(8).fill({ v: '', s: B }); heights[2] = 31.5;
-  rows[3] = [{ v: 'SEMANA', s: X.tLabel }, { v: +i.semana || i.semana, s: X.tLabel }, { v: `SECTOR: ${secName(i.sector)}   ·   LOTES: ${i.lotes || '—'}`, s: X.tLabel }, { v: `SUP. GENERAL: ${i.supGen || ''}`, s: X.tLabel }, { v: `SUP. CAMPO: ${i.supCampo || ''}`, s: X.tLabel }, { v: '', s: B }, { v: '', s: B }, { v: '', s: B }]; heights[3] = 18;
-  merges.push('A1:B2', 'C1:H1', 'C2:H2', 'A3:H3', 'E4:H4');
-  const lg = logoImg(0, 0, 155, 85); if (lg) { lg.dx = Math.max(2, (XLSX_MINI.colPxOf({ cols }, 0) + XLSX_MINI.colPxOf({ cols }, 1) - lg.w) / 2); lg.dy = 4; images.push(lg); }
-  rows[4] = ['FECHA', 'LOTE', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA Y RESPONSABLE', 'FECHA CIERRE', 'FIRMA SUP. GENERAL', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: X.tHead })); heights[4] = 29;
-  const hs = [...i.hallazgos].sort((a, b) => (a.fecha || i.fecha).localeCompare(b.fecha || i.fecha));
-  const Dw = XLSX_MINI.colPxOf({ cols }, 3), Gw = XLSX_MINI.colPxOf({ cols }, 6), Hw = XLSX_MINI.colPxOf({ cols }, 7);
+  // Réplica del formato guía "INFORME SEMANAL": mismos estilos (índices s=), anchos, combinadas, vista y página.
+  const T = { title: 12, sub: 13, logo: 12, r3a: 14, r3: 15, sem: 4, box: 1, head: 5, txt: 2, ctr: 3, date: 6, dTop: 9, dMid: 10, dBot: 11, f: 6 };
+  const cols = [11.54296875, 9.81640625, 54.7265625, 35.81640625, 27.1796875, 11.54296875, 15.453125, 14.453125];
+  const rows = [], heights = {}, merges = ['A1:B2', 'C1:H1', 'C2:H2', 'A3:H3'], images = [];
+  rows[0] = [{ v: '', s: T.logo }, { v: '', s: T.logo }, { v: String(S.cfg.finca || '').toUpperCase(), s: T.title }, ...Array(5).fill({ v: '', s: T.title })]; heights[0] = 23.5;
+  rows[1] = [{ v: '', s: T.logo }, { v: '', s: T.logo }, { v: 'INFORME SEMANAL', s: T.sub }, ...Array(5).fill({ v: '', s: T.sub })]; heights[1] = 44.5;
+  const info = [secName(i.sector) !== 'Sin sector' ? 'SECTOR: ' + secName(i.sector) : '', i.lotes ? 'LOTES: ' + i.lotes : '', i.supGen ? 'SUP. GENERAL: ' + i.supGen : '', i.supCampo ? 'SUP. CAMPO: ' + i.supCampo : ''].filter(Boolean).join('     ');
+  rows[2] = [{ v: info, s: T.sub }, ...Array(7).fill({ v: '', s: T.sub })]; heights[2] = 31.5;
+  rows[3] = [{ v: 'SEMANA', s: T.sem }, { v: +i.semana || i.semana, s: T.sem }, ...Array(6).fill({ v: '', s: T.box })];
+  rows[4] = ['FECHA', 'LOTE', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA Y RESPONSABLE', 'FECHA CIERRE', 'FIRMA SUP. GENERAL', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: T.head })); heights[4] = 29;
+  const W = c => XLSX_MINI.colPxOf({ cols }, c);
+  const lg = logoImg(0, 0, 150, 84); if (lg) { lg.dx = Math.max(2, (W(0) + W(1) - lg.w) / 2); lg.dy = Math.max(2, ((23.5 + 44.5) / 0.75 - lg.h) / 2); images.push(lg); }
   const sigs = {};
-  for (const k of ['gen', 'campo']) { const f = i.firmas[k]; if (f) sigs[k] = await shrink(f.img, 300, 150, true); }
-  let r = 5; let grpStart = r, grpDate = null;
-  const closeGroup = end => { if (end > grpStart) merges.push(`A${grpStart + 1}:A${end + 1}`); };
-  if (!hs.length) { rows[r] = [{ v: i.fecha, s: X.tDate, t: 'd' }, { v: i.lotes, s: X.tBodyC }, { v: 'Sin hallazgos en el recorrido.', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tDate }, { v: '', s: B }, { v: '', s: B }]; heights[r] = 60; r++; }
+  for (const k of ['gen', 'campo']) { const f = i.firmas[k]; if (f) sigs[k] = await shrink(await cropSig(f.img), 360, 180, true); }
+  const hs = [...i.hallazgos].sort((a, b) => (a.fecha || i.fecha).localeCompare(b.fecha || i.fecha));
+  let r = 5; const groups = [];
+  const lines = (t, w) => String(t || '').split('\n').reduce((n, ln) => n + Math.max(1, Math.ceil(ln.length / w)), 0);
   for (const h of hs) {
     const fd = h.fecha || i.fecha;
-    if (fd !== grpDate) { closeGroup(r - 1); grpStart = r; grpDate = fd; }
-    const parts = [h.accion];
-    if (h.resp) parts.push(`Responsable: ${h.resp}`);
-    if (h.entregable) parts.push(`Entregable: ${h.entregable}`);
-    if (h.estado === 'cerrado') parts.push(`Cerrado ${fmtD(h.fcerrado || h.fcierre)}${h.cierreNota ? ': ' + h.cierreNota : ''}`);
+    if (!groups.length || groups[groups.length - 1].d !== fd) groups.push({ d: fd, a: r, b: r }); else groups[groups.length - 1].b = r;
+    const parts = [h.accion]; if (h.resp) parts.push('Responsable: ' + h.resp); if (h.entregable) parts.push('Entregable: ' + h.entregable);
+    if (h.estado === 'cerrado') parts.push(`Cerrado el ${fmtD(h.fcerrado || h.fcierre)}${h.cierreNota ? ': ' + h.cierreNota : ''}`);
     const acc = parts.filter(Boolean).join('\n');
-    rows[r] = [{ v: fd === grpDate && r !== grpStart ? '' : fd, s: X.tDate, t: 'd' }, { v: h.lote, s: X.tBodyC }, { v: h.desc, s: X.tBody }, { v: '', s: X.tBody }, { v: acc, s: X.tBody }, { v: h.fcierre, s: X.tDate, t: 'd' }, { v: '', s: B }, { v: '', s: B }];
-    // alto de fila según texto y fotos
-    const lines = (t, w) => String(t || '').split('\n').reduce((n, ln) => n + Math.max(1, Math.ceil(ln.length / w)), 0);
-    let hpt = Math.max(lines(h.desc, 52), lines(acc, 25)) * 15 + 12;
+    rows[r] = [{ v: '', s: T.date }, { v: h.lote, s: T.ctr }, { v: h.desc, s: T.txt }, { v: '', s: T.txt }, { v: acc, s: T.txt }, { v: h.fcierre, s: T.f, t: 'd' }, { v: '', s: T.box }, { v: '', s: T.box }];
+    let hpt = Math.max(lines(h.desc, 58), lines(acc, 27)) * 14.5 + 14;
     const fotos = h.fotos.slice(0, 3);
     if (fotos.length) {
-      const n = fotos.length, gap = 6, cellH = 180; const slotW = Math.floor((Dw - gap * (n + 1)) / n);
-      let x0 = gap, maxH = 0;
-      for (const id of fotos) { const p = await getPhoto(id); const im = p && await shrink(p.d, 640, 640); if (!im) continue; const k = Math.min(slotW / im.w, cellH / im.h); const w = Math.floor(im.w * k), hh = Math.floor(im.h * k); images.push({ c: 3, r, dx: x0 + (slotW - w) / 2, dy: gap, w, h: hh, data: im.data, ext: 'jpeg' }); x0 += slotW + gap; maxH = Math.max(maxH, hh); }
+      const n = fotos.length, gap = 8, cellH = 200, slotW = Math.floor((W(3) - gap * (n + 1)) / n); let x0 = gap, maxH = 0;
+      for (const id of fotos) { const p = await getPhoto(id); const im = p && await shrink(p.d, 900, 900); if (!im) continue; const k = Math.min(slotW / im.w, cellH / im.h); const w = Math.floor(im.w * k), hh = Math.floor(im.h * k); images.push({ c: 3, r, dx: x0 + (slotW - w) / 2, dy: gap, w, h: hh, data: im.data, ext: 'jpeg' }); x0 += slotW + gap; maxH = Math.max(maxH, hh); }
       hpt = Math.max(hpt, Math.ceil((maxH + gap * 2) * 0.75));
     }
-    hpt = Math.min(409, Math.max(hpt, 74));
-    heights[r] = hpt;
+    hpt = Math.min(409, Math.max(hpt, 74.25)); heights[r] = hpt;
     const rowPx = Math.round(hpt / 0.75);
-    for (const [k, c, cw] of [['gen', 6, Gw], ['campo', 7, Hw]]) { const im = sigs[k]; if (!im) continue; const s2 = Math.min((cw - 8) / im.w, Math.min(70, rowPx - 8) / im.h); const w = Math.floor(im.w * s2), hh = Math.floor(im.h * s2); images.push({ c, r, dx: (cw - w) / 2, dy: (rowPx - hh) / 2, w, h: hh, data: im.data, ext: 'png' }); }
+    for (const [k, c] of [['gen', 6], ['campo', 7]]) { const im = sigs[k]; if (!im) continue; const cw = W(c); const sc = Math.min((cw - 10) / im.w, Math.min(80, rowPx - 10) / im.h); const w = Math.floor(im.w * sc), hh = Math.floor(im.h * sc); images.push({ c, r, dx: (cw - w) / 2, dy: (rowPx - hh) / 2, w, h: hh, data: im.data, ext: 'png' }); }
     r++;
   }
-  closeGroup(r - 1);
-  // filas vacías con bordes como en el formato
-  for (let k = 0; k < 3; k++) { rows[r] = [{ v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: B }, { v: '', s: B }]; r++; }
-  r++;
-  rows[r] = [{ v: 'Observaciones:', s: X.tLabel }, { v: i.obs || '', s: X.tBody }]; for (let k = 2; k < 8; k++) rows[r][k] = { v: '', s: X.tBody }; merges.push(`B${r + 1}:H${r + 1}`); heights[r] = 30; r++;
-  rows[r] = [{ v: i.firmas.gen && i.firmas.campo ? `Firmado en la app · huella de integridad ${i.huella || ''}` : 'Pendiente de firmas', s: X.note }]; merges.push(`A${r + 1}:E${r + 1}`);
-  rows[r][6] = { v: i.supGen || '', s: X.tBodyC }; rows[r][7] = { v: i.supCampo || '', s: X.tBodyC }; heights[r] = 30;
-  const sheets = [{ name: String(i.semana), cols, rows, heights, merges, images, zoom: 85, landscape: false }];
-  // Plan de mejora: todos los campos de seguimiento
-  const pr = [[{ v: `PLAN DE MEJORA · SEMANA ${i.semana} · ${secName(i.sector)}`, s: X.tSub }], [], ['FECHA', 'LOTE', 'LABOR', 'PUNTO', 'HALLAZGO', 'SEVERIDAD', 'ACCIÓN ACORDADA', 'ENTREGABLE', 'RESPONSABLE', 'FECHA CIERRE', 'ESTADO', 'FECHA CERRADO'].map(v => ({ v, s: X.tHead }))];
-  hs.forEach(h => pr.push([{ v: h.fecha || i.fecha, s: X.tDate, t: 'd' }, { v: h.lote, s: X.tBodyC }, { v: CATN[h.cat] || '', s: X.tBody }, { v: ITEM[h.item] ? ITEM[h.item].n : '', s: X.tBody }, { v: h.desc, s: X.tBody }, { v: SEV[h.sev] || '', s: X.tBodyC }, { v: h.accion, s: X.tBody }, { v: h.entregable, s: X.tBody }, { v: h.resp, s: X.tBody }, { v: h.fcierre, s: X.tDate, t: 'd' }, { v: estTxt(h), s: estStyle(h) }, { v: h.fcerrado, s: X.tDate, t: 'd' }]));
-  sheets.push({ name: 'Plan de mejora', cols: [11, 9, 18, 24, 44, 10, 40, 24, 20, 12, 12, 12], rows: pr, merges: ['A1:L1'], heights: { 0: 24 }, freeze: 3 });
-  // Lista de chequeo
-  const cr = [[{ v: 'LISTA DE CHEQUEO · ' + secName(i.sector) + ' · SEMANA ' + i.semana, s: X.sub }], [], ['LABOR', 'PUNTO DE CONTROL', 'RESULTADO', 'NOTA'].map(v => ({ v, s: X.head }))];
-  CAT.forEach(c => c.items.forEach(([id, n]) => { const x = i.check[id] || {}; const rr = x.r === 'c' ? 'Cumple' : x.r === 'nc' ? 'No cumple' : x.r === 'na' ? 'No aplica' : 'Sin revisar'; cr.push([{ v: c.n, s: X.body }, { v: n, s: X.body }, { v: rr, s: x.r === 'c' ? X.closed : x.r === 'nc' ? X.open : X.center }, { v: x.n || '', s: X.body }]); }));
-  cr.push([], ['LABOR', 'CUMPLE', 'NO CUMPLE', 'NO APLICA', '% CUMPLIMIENTO'].map(v => ({ v, s: X.head })));
-  CAT.forEach(c => { const k = catCount(i, c.id); cr.push([{ v: c.n, s: X.bodyB }, { v: k.c, s: X.center }, { v: k.n, s: X.center }, { v: k.a, s: X.center }, { v: k.c + k.n ? k.c / (k.c + k.n) : '', s: X.pct }]); });
-  cr.push([{ v: 'TOTAL', s: X.label }, '', '', '', { v: cumpl(i) ?? '', s: X.pct }]);
-  sheets.push({ name: 'Lista de chequeo', cols: [30, 46, 14, 40, 16], rows: cr, merges: ['A1:E1'], freeze: 3, landscape: false });
-  const out = XLSX_MINI.build(sheets, { title: 'Informe de inspección semana ' + i.semana, author: i.supGen || '' });
+  if (!hs.length) { groups.push({ d: i.fecha, a: r, b: r }); rows[r] = [{ v: '', s: T.date }, { v: i.lotes, s: T.ctr }, { v: 'Sin hallazgos en el recorrido.', s: T.txt }, { v: '', s: T.txt }, { v: '', s: T.txt }, { v: '', s: T.f }, { v: '', s: T.box }, { v: '', s: T.box }]; heights[r] = 74.25; r++; }
+  // Fecha combinada por día, con los bordes del formato (arriba / medio / abajo)
+  for (const g of groups) {
+    rows[g.a][0] = { v: g.d, s: g.a === g.b ? T.date : T.dTop, t: 'd' };
+    for (let k = g.a + 1; k <= g.b; k++) rows[k][0] = { v: '', s: k === g.b ? T.dBot : T.dMid };
+    if (g.b > g.a) merges.push(`A${g.a + 1}:A${g.b + 1}`);
+  }
+  // Filas en blanco con bordes hasta la fila 24, como el formato
+  while (r < 24) { rows[r] = [...Array(6).fill({ v: '', s: T.txt }).map((c, k) => ({ v: '', s: k === 1 ? T.ctr : T.txt })), { v: '', s: T.box }, { v: '', s: T.box }]; r++; }
+  const sheets = [{ name: String(i.semana), cols, rows, heights, merges, images, raw: {
+    view: '<sheetView tabSelected="1" view="pageBreakPreview" zoomScale="85" zoomScaleNormal="100" zoomScaleSheetLayoutView="85" workbookViewId="0"><selection activeCell="C2" sqref="C2:H2"/>',
+    fmt: '<sheetFormatPr baseColWidth="10" defaultRowHeight="14.5"/>',
+    page: '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" scale="48" orientation="portrait"/>' } }];
+  const out = XLSX_MINI.build(sheets, { title: 'Informe semanal ' + i.semana, author: i.supGen || '' }, window.TPL_XLSX || {});
   const name = `Inspeccion_${secName(i.sector).replace(/[^\wáéíóúñÁÉÍÓÚÑ-]+/g, '_')}_Sem${i.semana}_${i.fecha}.xlsx`;
   await saveFile(name, out, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }

@@ -113,11 +113,11 @@
     const rows = sh.rows || [];
     const maxC = Math.max(1, sh.cols ? sh.cols.length : 1, ...rows.map(r => r ? r.length : 0));
     let o = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`;
-    o += `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`;
+    if (!sh.raw) o += `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`;
     o += `<dimension ref="A1:${ref(maxC - 1, Math.max(0, rows.length - 1))}"/>`;
-    o += `<sheetViews><sheetView workbookViewId="0"${sh.zoom ? ` zoomScale="${sh.zoom}"` : ''}>`;
+    o += sh.raw ? `<sheetViews>${sh.raw.view}` : `<sheetViews><sheetView workbookViewId="0"${sh.zoom ? ` zoomScale="${sh.zoom}"` : ''}>`;
     if (sh.freeze) o += `<pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>`;
-    o += `</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>`;
+    o += `</sheetView></sheetViews>${sh.raw ? sh.raw.fmt : '<sheetFormatPr defaultRowHeight="15"/>'}`;
     if (sh.cols) o += '<cols>' + sh.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
     o += '<sheetData>';
     rows.forEach((row, r) => {
@@ -138,8 +138,9 @@
     o += '</sheetData>';
     if (sh.filter) o += `<autoFilter ref="${sh.filter}"/>`;
     if (sh.merges && sh.merges.length) o += `<mergeCells count="${sh.merges.length}">` + sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('') + '</mergeCells>';
+    if (sh.raw) o += sh.raw.page; else {
     o += `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>`;
-    o += `<pageSetup paperSize="9" orientation="${sh.landscape === false ? 'portrait' : 'landscape'}" fitToWidth="1" fitToHeight="0"/>`;
+    o += `<pageSetup paperSize="9" orientation="${sh.landscape === false ? 'portrait' : 'landscape'}" fitToWidth="1" fitToHeight="0"/>`; }
     if (sh.footer) o += `<headerFooter><oddFooter>${x(sh.footer)}</oddFooter></headerFooter>`;
     if (drawingRid) o += `<drawing r:id="${drawingRid}"/>`;
     return o + '</worksheet>';
@@ -169,7 +170,8 @@
   }
   const colPxOf = (sh, i) => metrics(sh).colPx(i);
 
-  function build(sheets, meta) {
+  function build(sheets, meta, opts) {
+    opts = opts || {};
     const files = []; const add = (name, s) => files.push({ name, data: typeof s === 'string' ? enc.encode(s) : s });
     let ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>`;
     ct += `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>`;
@@ -198,12 +200,14 @@
         add(`xl/drawings/_rels/drawing${drwN}.xml.rels`, rels + '</Relationships>');
       } else add(`xl/worksheets/sheet${n}.xml`, sheetXml(sh, null));
     });
-    wbRels += `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+    wbRels += `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
+    if (opts.theme) { wbRels += `<Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>`; add('xl/theme/theme1.xml', opts.theme); ct += `<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>`; }
+    wbRels += '</Relationships>';
     add('[Content_Types].xml', ct + '</Types>');
     add('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`);
     add('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${wbSheets}</sheets></workbook>`);
     add('xl/_rels/workbook.xml.rels', wbRels);
-    add('xl/styles.xml', STYLES);
+    add('xl/styles.xml', opts.styles || STYLES);
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
     add('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${x(meta && meta.title)}</dc:title><dc:creator>${x(meta && meta.author)}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
     add('docProps/app.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Inspeccion de finca</Application></Properties>`);
