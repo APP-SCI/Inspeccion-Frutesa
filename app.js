@@ -564,43 +564,63 @@ const colPx = w => Math.round(w * 7 + 5);
 function estStyle(h) { const X = XLSX_MINI.S; return vencido(h) ? X.open : h.estado === 'cerrado' ? X.closed : h.estado === 'proceso' ? X.proc : X.open; }
 const estTxt = h => vencido(h) ? 'Vencido' : ESTADOS[h.estado] || 'Abierto';
 async function xlsOne(i) {
-  const X = XLSX_MINI.S, R = XLSX_MINI.ref;
+  const X = XLSX_MINI.S;
   toast('Generando Excel…');
-  const cols = [11, 10, 22, 44, 31, 38, 24, 20, 12, 12, 20, 20];
+  // Hoja "Informe": misma estructura del INFORME SEMANAL guía (8 columnas A–H).
+  const cols = [11.54, 9.82, 54.73, 35.82, 27.18, 11.54, 15.45, 14.45];
   const rows = [], heights = {}, merges = [], images = [];
-  const title = `${S.cfg.empresa} · ${S.cfg.finca}`.toUpperCase();
-  rows[0] = [{ v: '', s: X.def }, null, { v: title, s: X.title }]; heights[0] = 32; merges.push('A1:B2', 'C1:L1');
-  rows[1] = [null, null, { v: 'INSPECCIÓN DE CAMPO · INFORME SEMANAL', s: X.sub }]; heights[1] = 24; merges.push('C2:L2');
-  const lg = logoImg(0, 0, 150, 60); if (lg) images.push(lg);
-  rows[3] = [{ v: 'SEMANA', s: X.label }, { v: +i.semana || i.semana, s: X.center }, { v: 'SECTOR', s: X.label }, { v: secName(i.sector), s: X.bodyB }, { v: 'LOTES', s: X.label }, { v: i.lotes, s: X.body }, { v: 'FECHA', s: X.label }, { v: i.fecha, s: X.date, t: 'd' }, { v: '% CUMPLIMIENTO', s: X.label }, { v: cumpl(i) ?? '', s: X.pct }, { v: 'HALLAZGOS', s: X.label }, { v: i.hallazgos.length, s: X.center }];
-  rows[4] = [{ v: 'SUP. GENERAL', s: X.label }, { v: i.supGen, s: X.body }, { v: '', s: X.body }, { v: '', s: X.body }, { v: 'SUP. CAMPO', s: X.label }, { v: i.supCampo, s: X.body }, { v: '', s: X.body }, { v: '', s: X.body }, { v: 'CERRADOS', s: X.label }, { v: i.hallazgos.filter(h => h.estado === 'cerrado').length, s: X.center }, { v: 'VENCIDOS', s: X.label }, { v: i.hallazgos.filter(vencido).length, s: X.center }];
-  merges.push('B5:D5', 'F5:H5');
-  heights[2] = 8; heights[3] = 30; heights[4] = 30; heights[5] = 8;
-  const HR = 6;
-  rows[HR] = ['FECHA', 'LOTE', 'LABOR / PUNTO', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA (PLAN DE MEJORA)', 'ENTREGABLE', 'RESPONSABLE', 'FECHA CIERRE', 'ESTADO', 'FIRMA SUP. GENERAL', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: X.head })); heights[HR] = 32;
-  const hs = i.hallazgos.length ? i.hallazgos : [null];
-  let r = HR + 1; const first = r; const extraPhotos = [];
+  const B = X.tBox;
+  rows[0] = [{ v: '', s: B }, { v: '', s: B }, { v: String(S.cfg.finca || '').toUpperCase(), s: X.tTitle }, ...Array(5).fill({ v: '', s: X.tTitle })]; heights[0] = 23.5;
+  rows[1] = [{ v: '', s: B }, { v: '', s: B }, { v: 'INFORME SEMANAL', s: X.tSub }, ...Array(5).fill({ v: '', s: X.tSub })]; heights[1] = 44.5;
+  rows[2] = Array(8).fill({ v: '', s: B }); heights[2] = 31.5;
+  rows[3] = [{ v: 'SEMANA', s: X.tLabel }, { v: +i.semana || i.semana, s: X.tLabel }, { v: `SECTOR: ${secName(i.sector)}   ·   LOTES: ${i.lotes || '—'}`, s: X.tLabel }, { v: `SUP. GENERAL: ${i.supGen || ''}`, s: X.tLabel }, { v: `SUP. CAMPO: ${i.supCampo || ''}`, s: X.tLabel }, { v: '', s: B }, { v: '', s: B }, { v: '', s: B }]; heights[3] = 18;
+  merges.push('A1:B2', 'C1:H1', 'C2:H2', 'A3:H3', 'E4:H4');
+  const lg = logoImg(0, 0, 155, 85); if (lg) { lg.dx = Math.max(2, (XLSX_MINI.colPxOf({ cols }, 0) + XLSX_MINI.colPxOf({ cols }, 1) - lg.w) / 2); lg.dy = 4; images.push(lg); }
+  rows[4] = ['FECHA', 'LOTE', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA Y RESPONSABLE', 'FECHA CIERRE', 'FIRMA SUP. GENERAL', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: X.tHead })); heights[4] = 29;
+  const hs = [...i.hallazgos].sort((a, b) => (a.fecha || i.fecha).localeCompare(b.fecha || i.fecha));
+  const Dw = XLSX_MINI.colPxOf({ cols }, 3), Gw = XLSX_MINI.colPxOf({ cols }, 6), Hw = XLSX_MINI.colPxOf({ cols }, 7);
+  const sigs = {};
+  for (const k of ['gen', 'campo']) { const f = i.firmas[k]; if (f) sigs[k] = await shrink(f.img, 300, 150, true); }
+  let r = 5; let grpStart = r, grpDate = null;
+  const closeGroup = end => { if (end > grpStart) merges.push(`A${grpStart + 1}:A${end + 1}`); };
+  if (!hs.length) { rows[r] = [{ v: i.fecha, s: X.tDate, t: 'd' }, { v: i.lotes, s: X.tBodyC }, { v: 'Sin hallazgos en el recorrido.', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tDate }, { v: '', s: B }, { v: '', s: B }]; heights[r] = 60; r++; }
   for (const h of hs) {
-    if (!h) { rows[r] = [{ v: i.fecha, s: X.date, t: 'd' }, { v: '', s: X.body }, { v: '', s: X.body }, { v: 'Sin hallazgos en el recorrido.', s: X.body }, ...Array(6).fill({ v: '', s: X.body }), { v: '', s: X.center }, { v: '', s: X.center }]; heights[r] = 60; r++; continue; }
-    const lab = `${CATN[h.cat] || ''}${h.item && ITEM[h.item] ? '\n' + ITEM[h.item].n : ''}`;
-    const desc = h.desc + (h.sev ? `\n(Severidad ${SEV[h.sev] || h.sev})` : '');
-    const acc = h.accion + (h.estado === 'cerrado' && h.cierreNota ? `\nCierre: ${h.cierreNota}` : '');
-    rows[r] = [{ v: h.fecha || i.fecha, s: X.date, t: 'd' }, { v: h.lote, s: X.center }, { v: lab, s: X.body }, { v: desc, s: X.body }, { v: h.fotos.length ? '' : 'Sin foto', s: X.center }, { v: acc, s: X.body }, { v: h.entregable, s: X.body }, { v: h.resp, s: X.body }, { v: h.fcierre, s: X.date, t: 'd' }, { v: estTxt(h) + (h.estado === 'cerrado' && h.fcerrado ? '\n' + fmtD(h.fcerrado) : ''), s: estStyle(h) }, { v: '', s: X.center }, { v: '', s: X.center }];
-    const txtH = Math.max(Math.ceil((desc.length) / 48), Math.ceil(acc.length / 42), 2) * 15 + 10;
-    let ph = 0;
-    if (h.fotos.length) { const p = await getPhoto(h.fotos[0]); const im = p && await shrink(p.d, 640, 480); if (im) { const W = colPx(cols[4]) - 10; const k = Math.min(W / im.w, 150 / im.h); const w = Math.round(im.w * k), hh = Math.round(im.h * k); images.push({ c: 4, r, dx: 5, dy: 5, w, h: hh, data: im.data, ext: 'jpeg' }); ph = hh + 10; } h.fotos.forEach((id, k) => extraPhotos.push({ h, id, k })); }
-    heights[r] = Math.min(400, Math.max(txtH, Math.round(ph * 0.75) + 4, 45));
+    const fd = h.fecha || i.fecha;
+    if (fd !== grpDate) { closeGroup(r - 1); grpStart = r; grpDate = fd; }
+    const parts = [h.accion];
+    if (h.resp) parts.push(`Responsable: ${h.resp}`);
+    if (h.entregable) parts.push(`Entregable: ${h.entregable}`);
+    if (h.estado === 'cerrado') parts.push(`Cerrado ${fmtD(h.fcerrado || h.fcierre)}${h.cierreNota ? ': ' + h.cierreNota : ''}`);
+    const acc = parts.filter(Boolean).join('\n');
+    rows[r] = [{ v: fd === grpDate && r !== grpStart ? '' : fd, s: X.tDate, t: 'd' }, { v: h.lote, s: X.tBodyC }, { v: h.desc, s: X.tBody }, { v: '', s: X.tBody }, { v: acc, s: X.tBody }, { v: h.fcierre, s: X.tDate, t: 'd' }, { v: '', s: B }, { v: '', s: B }];
+    // alto de fila según texto y fotos
+    const lines = (t, w) => String(t || '').split('\n').reduce((n, ln) => n + Math.max(1, Math.ceil(ln.length / w)), 0);
+    let hpt = Math.max(lines(h.desc, 52), lines(acc, 25)) * 15 + 12;
+    const fotos = h.fotos.slice(0, 3);
+    if (fotos.length) {
+      const n = fotos.length, gap = 6, cellH = 180; const slotW = Math.floor((Dw - gap * (n + 1)) / n);
+      let x0 = gap, maxH = 0;
+      for (const id of fotos) { const p = await getPhoto(id); const im = p && await shrink(p.d, 640, 640); if (!im) continue; const k = Math.min(slotW / im.w, cellH / im.h); const w = Math.floor(im.w * k), hh = Math.floor(im.h * k); images.push({ c: 3, r, dx: x0 + (slotW - w) / 2, dy: gap, w, h: hh, data: im.data, ext: 'jpeg' }); x0 += slotW + gap; maxH = Math.max(maxH, hh); }
+      hpt = Math.max(hpt, Math.ceil((maxH + gap * 2) * 0.75));
+    }
+    hpt = Math.min(409, Math.max(hpt, 74));
+    heights[r] = hpt;
+    const rowPx = Math.round(hpt / 0.75);
+    for (const [k, c, cw] of [['gen', 6, Gw], ['campo', 7, Hw]]) { const im = sigs[k]; if (!im) continue; const s2 = Math.min((cw - 8) / im.w, Math.min(70, rowPx - 8) / im.h); const w = Math.floor(im.w * s2), hh = Math.floor(im.h * s2); images.push({ c, r, dx: (cw - w) / 2, dy: (rowPx - hh) / 2, w, h: hh, data: im.data, ext: 'png' }); }
     r++;
   }
-  const last = r - 1;
-  if (last > first) merges.push(`${R(10, first)}:${R(10, last)}`, `${R(11, first)}:${R(11, last)}`);
-  for (const [k, c] of [['gen', 10], ['campo', 11]]) { const f = i.firmas[k]; if (f) { const im = await shrink(f.img, 400, 200, true); if (im) { const W = colPx(cols[c]) - 8; const s = Math.min(W / im.w, 70 / im.h); images.push({ c, r: first, dx: 4, dy: 4, w: Math.round(im.w * s), h: Math.round(im.h * s), data: im.data, ext: 'png' }); } } }
-  if (heights[first] < 60) heights[first] = 60;
+  closeGroup(r - 1);
+  // filas vacías con bordes como en el formato
+  for (let k = 0; k < 3; k++) { rows[r] = [{ v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: X.tBody }, { v: '', s: B }, { v: '', s: B }]; r++; }
   r++;
-  rows[r] = [{ v: 'Observaciones:', s: X.label }, { v: i.obs || '—', s: X.body }]; merges.push(`B${r + 1}:L${r + 1}`); heights[r] = 30; r++;
-  rows[r] = []; rows[r][10] = { v: i.supGen || '', s: X.bodyB }; rows[r][11] = { v: i.supCampo || '', s: X.bodyB }; rows[r][0] = { v: i.firmas.gen && i.firmas.campo ? `Firmado digitalmente · huella de integridad ${i.huella || ''}` : 'Pendiente de firmas', s: X.note }; merges.push(`A${r + 1}:H${r + 1}`); r++;
-  rows[r] = [{ v: `Generado ${new Date().toLocaleString('es-CO')} desde la app de inspección (datos locales).`, s: X.note }]; merges.push(`A${r + 1}:H${r + 1}`);
-  const sheets = [{ name: 'Informe', cols, rows, heights, merges, images, zoom: 85 }];
+  rows[r] = [{ v: 'Observaciones:', s: X.tLabel }, { v: i.obs || '', s: X.tBody }]; for (let k = 2; k < 8; k++) rows[r][k] = { v: '', s: X.tBody }; merges.push(`B${r + 1}:H${r + 1}`); heights[r] = 30; r++;
+  rows[r] = [{ v: i.firmas.gen && i.firmas.campo ? `Firmado en la app · huella de integridad ${i.huella || ''}` : 'Pendiente de firmas', s: X.note }]; merges.push(`A${r + 1}:E${r + 1}`);
+  rows[r][6] = { v: i.supGen || '', s: X.tBodyC }; rows[r][7] = { v: i.supCampo || '', s: X.tBodyC }; heights[r] = 30;
+  const sheets = [{ name: String(i.semana), cols, rows, heights, merges, images, zoom: 85, landscape: false }];
+  // Plan de mejora: todos los campos de seguimiento
+  const pr = [[{ v: `PLAN DE MEJORA · SEMANA ${i.semana} · ${secName(i.sector)}`, s: X.tSub }], [], ['FECHA', 'LOTE', 'LABOR', 'PUNTO', 'HALLAZGO', 'SEVERIDAD', 'ACCIÓN ACORDADA', 'ENTREGABLE', 'RESPONSABLE', 'FECHA CIERRE', 'ESTADO', 'FECHA CERRADO'].map(v => ({ v, s: X.tHead }))];
+  hs.forEach(h => pr.push([{ v: h.fecha || i.fecha, s: X.tDate, t: 'd' }, { v: h.lote, s: X.tBodyC }, { v: CATN[h.cat] || '', s: X.tBody }, { v: ITEM[h.item] ? ITEM[h.item].n : '', s: X.tBody }, { v: h.desc, s: X.tBody }, { v: SEV[h.sev] || '', s: X.tBodyC }, { v: h.accion, s: X.tBody }, { v: h.entregable, s: X.tBody }, { v: h.resp, s: X.tBody }, { v: h.fcierre, s: X.tDate, t: 'd' }, { v: estTxt(h), s: estStyle(h) }, { v: h.fcerrado, s: X.tDate, t: 'd' }]));
+  sheets.push({ name: 'Plan de mejora', cols: [11, 9, 18, 24, 44, 10, 40, 24, 20, 12, 12, 12], rows: pr, merges: ['A1:L1'], heights: { 0: 24 }, freeze: 3 });
   // Lista de chequeo
   const cr = [[{ v: 'LISTA DE CHEQUEO · ' + secName(i.sector) + ' · SEMANA ' + i.semana, s: X.sub }], [], ['LABOR', 'PUNTO DE CONTROL', 'RESULTADO', 'NOTA'].map(v => ({ v, s: X.head }))];
   CAT.forEach(c => c.items.forEach(([id, n]) => { const x = i.check[id] || {}; const rr = x.r === 'c' ? 'Cumple' : x.r === 'nc' ? 'No cumple' : x.r === 'na' ? 'No aplica' : 'Sin revisar'; cr.push([{ v: c.n, s: X.body }, { v: n, s: X.body }, { v: rr, s: x.r === 'c' ? X.closed : x.r === 'nc' ? X.open : X.center }, { v: x.n || '', s: X.body }]); }));
@@ -608,12 +628,6 @@ async function xlsOne(i) {
   CAT.forEach(c => { const k = catCount(i, c.id); cr.push([{ v: c.n, s: X.bodyB }, { v: k.c, s: X.center }, { v: k.n, s: X.center }, { v: k.a, s: X.center }, { v: k.c + k.n ? k.c / (k.c + k.n) : '', s: X.pct }]); });
   cr.push([{ v: 'TOTAL', s: X.label }, '', '', '', { v: cumpl(i) ?? '', s: X.pct }]);
   sheets.push({ name: 'Lista de chequeo', cols: [30, 46, 14, 40, 16], rows: cr, merges: ['A1:E1'], freeze: 3, landscape: false });
-  // Evidencias
-  if (extraPhotos.length) {
-    const er = [[{ v: 'REGISTRO FOTOGRÁFICO', s: X.sub }], [], ['LOTE', 'HALLAZGO', 'FOTO'].map(v => ({ v, s: X.head }))]; const eh = {}; const eimg = []; let rr = 3;
-    for (const p of extraPhotos) { const ph = await getPhoto(p.id); const im = ph && await shrink(ph.d, 800, 600); if (!im) continue; const k = Math.min(360 / im.w, 260 / im.h); const w = Math.round(im.w * k), hh = Math.round(im.h * k); er[rr] = [{ v: p.h.lote, s: X.center }, { v: `${ITEM[p.h.item] ? ITEM[p.h.item].n + ': ' : ''}${p.h.desc} (foto ${p.k + 1})`, s: X.body }, { v: '', s: X.body }]; eh[rr] = Math.round((hh + 12) * 0.75); eimg.push({ c: 2, r: rr, dx: 6, dy: 6, w, h: hh, data: im.data, ext: 'jpeg' }); rr++; }
-    sheets.push({ name: 'Evidencias', cols: [10, 50, 54], rows: er, heights: eh, merges: ['A1:C1'], images: eimg, landscape: false });
-  }
   const out = XLSX_MINI.build(sheets, { title: 'Informe de inspección semana ' + i.semana, author: i.supGen || '' });
   const name = `Inspeccion_${secName(i.sector).replace(/[^\wáéíóúñÁÉÍÓÚÑ-]+/g, '_')}_Sem${i.semana}_${i.fecha}.xlsx`;
   await saveFile(name, out, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

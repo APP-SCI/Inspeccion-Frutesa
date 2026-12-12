@@ -40,11 +40,11 @@
   const ref = (c, r) => colName(c) + (r + 1);
 
   // Estilos (índices usados por la app)
-  const S = { def: 0, head: 1, body: 2, date: 3, title: 4, sub: 5, label: 6, open: 7, proc: 8, closed: 9, center: 10, pct: 11, big: 12, bodyB: 13, note: 14 };
+  const S = { def: 0, head: 1, body: 2, date: 3, title: 4, sub: 5, label: 6, open: 7, proc: 8, closed: 9, center: 10, pct: 11, big: 12, bodyB: 13, note: 14, tBody: 15, tBodyC: 16, tDate: 17, tHead: 18, tTitle: 19, tSub: 20, tLabel: 21, tBox: 22 };
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>
-<fonts count="7">
+<fonts count="10">
 <font><sz val="11"/><color rgb="FF1A1A1A"/><name val="Calibri"/><family val="2"/></font>
 <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>
 <font><b/><sz val="18"/><color rgb="FF0F4A33"/><name val="Calibri"/><family val="2"/></font>
@@ -52,6 +52,9 @@
 <font><b/><sz val="11"/><color rgb="FF1A1A1A"/><name val="Calibri"/><family val="2"/></font>
 <font><b/><sz val="20"/><color rgb="FF0F4A33"/><name val="Calibri"/><family val="2"/></font>
 <font><i/><sz val="9"/><color rgb="FF6B7B70"/><name val="Calibri"/><family val="2"/></font>
+<font><sz val="11"/><color rgb="FF000000"/><name val="Aptos"/><family val="2"/></font>
+<font><b/><sz val="11"/><color rgb="FF000000"/><name val="Aptos"/><family val="2"/></font>
+<font><b/><sz val="18"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>
 </fonts>
 <fills count="8">
 <fill><patternFill patternType="none"/></fill>
@@ -63,12 +66,13 @@
 <fill><patternFill patternType="solid"><fgColor rgb="FFD3EFDC"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFF6C32B"/><bgColor indexed="64"/></patternFill></fill>
 </fills>
-<borders count="2">
+<borders count="3">
 <border><left/><right/><top/><bottom/><diagonal/></border>
 <border><left style="thin"><color rgb="FF9DB3A3"/></left><right style="thin"><color rgb="FF9DB3A3"/></right><top style="thin"><color rgb="FF9DB3A3"/></top><bottom style="thin"><color rgb="FF9DB3A3"/></bottom><diagonal/></border>
+<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="15">
+<cellXfs count="23">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
@@ -84,6 +88,14 @@
 <xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="7" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="7" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="7" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="8" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="9" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="8" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="8" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1"/>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -128,22 +140,34 @@
     if (sh.merges && sh.merges.length) o += `<mergeCells count="${sh.merges.length}">` + sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('') + '</mergeCells>';
     o += `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>`;
     o += `<pageSetup paperSize="9" orientation="${sh.landscape === false ? 'portrait' : 'landscape'}" fitToWidth="1" fitToHeight="0"/>`;
+    if (sh.footer) o += `<headerFooter><oddFooter>${x(sh.footer)}</oddFooter></headerFooter>`;
     if (drawingRid) o += `<drawing r:id="${drawingRid}"/>`;
     return o + '</worksheet>';
   }
 
   const EMU = 9525;
-  function drawingXml(imgs, startRid) {
+  // Convierte posición en píxeles a celda + desplazamiento usando anchos/altos reales de la hoja.
+  function metrics(sh) {
+    const colPx = i => { const w = sh.cols && sh.cols[i]; return Math.round((w || 8.43) * 7 + 5); };
+    const rowPx = i => { const h = sh.heights && sh.heights[i]; return Math.round((h || 15) / 0.75); };
+    const walk = (start, off, len, size) => { let i = start, o = off + len; while (o > size(i)) { o -= size(i); i++; } return [i, o]; };
+    return { colPx, rowPx, walk };
+  }
+  function drawingXml(imgs, startRid, sh) {
+    const m = metrics(sh);
     let o = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`;
     imgs.forEach((im, i) => {
-      const cx = Math.round(im.w * EMU), cy = Math.round(im.h * EMU);
-      o += `<xdr:oneCellAnchor><xdr:from><xdr:col>${im.c}</xdr:col><xdr:colOff>${Math.round((im.dx || 0) * EMU)}</xdr:colOff><xdr:row>${im.r}</xdr:row><xdr:rowOff>${Math.round((im.dy || 0) * EMU)}</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/>`;
+      const dx = Math.round(im.dx || 0), dy = Math.round(im.dy || 0), w = Math.round(im.w), h = Math.round(im.h);
+      const [c2, ox] = m.walk(im.c, dx, w, m.colPx), [r2, oy] = m.walk(im.r, dy, h, m.rowPx);
+      const cx = w * EMU, cy = h * EMU;
+      o += `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${im.c}</xdr:col><xdr:colOff>${dx * EMU}</xdr:colOff><xdr:row>${im.r}</xdr:row><xdr:rowOff>${dy * EMU}</xdr:rowOff></xdr:from><xdr:to><xdr:col>${c2}</xdr:col><xdr:colOff>${ox * EMU}</xdr:colOff><xdr:row>${r2}</xdr:row><xdr:rowOff>${oy * EMU}</xdr:rowOff></xdr:to>`;
       o += `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Imagen ${i + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`;
       o += `<xdr:blipFill><a:blip r:embed="rId${startRid + i}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`;
-      o += `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+      o += `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`;
     });
     return o + '</xdr:wsDr>';
   }
+  const colPxOf = (sh, i) => metrics(sh).colPx(i);
 
   function build(sheets, meta) {
     const files = []; const add = (name, s) => files.push({ name, data: typeof s === 'string' ? enc.encode(s) : s });
@@ -164,7 +188,7 @@
         add(`xl/worksheets/sheet${n}.xml`, sheetXml(sh, 'rId1'));
         add(`xl/worksheets/_rels/sheet${n}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${drwN}.xml"/></Relationships>`);
         ct += `<Override PartName="/xl/drawings/drawing${drwN}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`;
-        add(`xl/drawings/drawing${drwN}.xml`, drawingXml(imgs, 1));
+        add(`xl/drawings/drawing${drwN}.xml`, drawingXml(imgs, 1, sh));
         let rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`;
         imgs.forEach((im, k) => {
           imgN++; const ext = im.ext === 'png' ? 'png' : 'jpeg';
@@ -186,5 +210,5 @@
     return zip(files);
   }
 
-  window.XLSX_MINI = { build, S, serial, colName, ref };
+  window.XLSX_MINI = { build, S, serial, colName, ref, colPxOf };
 })();
