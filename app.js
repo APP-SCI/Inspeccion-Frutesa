@@ -63,6 +63,8 @@ const P = {
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
   alert: 'M12 3 2 20h20zM12 10v4M12 17h.01',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  doc: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',
 };
 const ic = (n, s = 22, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const BANANA = s => `<svg width="${s}" height="${s}" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 30c6 9 22 10 31-3l2-6c-5 7-15 11-25 7-4-1-6-3-8-6z" fill="#0f4a33" opacity=".9"/><path d="M8 26c6 8 21 8 30-2l2-5c-6 6-15 9-23 6-4-1-7-3-9-5z" fill="#0f4a33" opacity=".55"/><path d="M40 13l3-2 1 3-2 2z" fill="#0f4a33"/></svg>`;
@@ -145,7 +147,10 @@ async function delPhoto(id) { S.photos.delete(id); await DB.del('recs', 'foto:' 
 /* ---------------- Cálculos ---------------- */
 const allH = () => { const out = []; for (const i of S.insps.values()) for (const h of i.hallazgos) out.push({ h, i }); return out; };
 const vencido = h => h.estado !== 'cerrado' && h.fcierre && h.fcierre < today();
-const secName = id => (S.cfg.sectores.find(s => s.id === id) || {}).n || 'Sin sector';
+const secName = id => (S.cfg.sectores.find(s => s.id === id) || {}).n || '';
+const inspName = i => `Semana ${i.semana}${i.lotes ? ' · lotes ' + i.lotes : ''}`;
+const loteKey = l => String(l || '').trim() || 'Sin lote';
+const natCmp = (a, b) => a.localeCompare(b, 'es', { numeric: true });
 function cumpl(i) { let c = 0, n = 0; for (const k in i.check) { const r = i.check[k].r; if (r === 'c') c++; else if (r === 'nc') n++; } return c + n ? c / (c + n) : null; }
 function catCount(i, cid) { let c = 0, n = 0, a = 0; for (const [id] of CAT.find(x => x.id === cid).items) { const r = i.check[id] && i.check[id].r; if (r === 'c') c++; else if (r === 'nc') n++; else if (r === 'na') a++; } return { c, n, a }; }
 const pctTxt = v => v === null || v === undefined || isNaN(v) ? '—' : Math.round(v * 100) + '%';
@@ -255,13 +260,12 @@ async function boot() {
 
 /* ---------------- Datos de ejemplo (del informe semana 49) ---------------- */
 async function loadDemo() {
-  S.cfg.sectores.push({ id: 's1', n: 'Sector 1 (ejemplo)' }, { id: 's4', n: 'Sector 4 (ejemplo)' }); await saveCfg();
   const id = uid(); const f = '2026-11-30', f2 = '2026-12-01';
   const H = (lote, item, desc, accion, entregable, resp, fc, est, sev, fecha) => ({ id: uid(), lote, cat: ITEM[item].cat, item, desc, accion, entregable, resp, fcierre: fc, estado: est, sev, fotos: [], fecha: fecha || f, fcerrado: est === 'cerrado' ? fc : '', cierreNota: '' });
   const check = {}; CAT.forEach(c => c.items.forEach(([k]) => { check[k] = { r: c.id === 'emp' ? 'na' : 'c', n: '' }; }));
   ['amarre', 'embolse', 'deshije', 'plcanal', 'brujas', 'poblacion', 'sigatoka', 'herbicida'].forEach(k => { check[k].r = 'nc'; });
   const i = {
-    id, demo: true, fecha: f, semana: 49, anio: 2026, sector: 's1', lotes: '4, 5, 8, 12-14', supGen: 'Supervisor general (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: 'Inspección de ejemplo tomada del informe semanal 49.', check,
+    id, demo: true, fecha: f, semana: 49, anio: 2026, sector: '', lotes: '4, 5, 8, 12-14', supGen: 'Supervisor general (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: 'Inspección de ejemplo tomada del informe semanal 49.', check,
     hallazgos: [
       H('8', 'amarre', 'Amarre y embolse atrasado en la cinta verde y amarilla, en la muela del lote 8, frente al parqueadero.', 'Retroalimentación al parcelero con el supervisor de campo; compromiso de hacer dos vueltas de embolse y amarre para evitar atrasos.', 'Lote al día en embolse y amarre', 'Parcelero lote 8', f, 'cerrado', 'media'),
       H('5 y 13', 'plcanal', 'Plantas dentro del canal CP4 y espacios aprovechables; el operario de resiembra aporcaba sin deshijar.', 'Sacar las plantas del canal, deshijar, aporcar plantas embalconadas y resembrar la semilla aprovechable en los espacios.', 'Canal CP4 libre y espacios resembrados', 'Operario resiembra', '2026-12-01', 'proceso', 'media'),
@@ -278,7 +282,7 @@ async function loadDemo() {
   // segunda inspección de ejemplo en otro sector para el tablero
   const id2 = uid(); const c2 = {}; CAT.forEach(c => c.items.forEach(([k]) => { c2[k] = { r: c.id === 'emp' ? 'na' : 'c', n: '' }; }));
   ['canales', 'malezas'].forEach(k => { c2[k].r = 'nc'; });
-  const j = { id: id2, demo: true, fecha: '2026-12-07', semana: 50, anio: 2026, sector: 's4', lotes: '33-36', supGen: 'Supervisor general (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: '', check: c2,
+  const j = { id: id2, demo: true, fecha: '2026-12-07', semana: 50, anio: 2026, sector: '', lotes: '33-36', supGen: 'Supervisor general (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: '', check: c2,
     hallazgos: [H('34', 'canales', 'Canal secundario con sedimento y maleza que frena el drenaje.', 'Programar limpieza del canal secundario con cuadrilla de drenajes.', 'Canal limpio con registro fotográfico', 'Cuadrilla de drenajes', '2026-12-14', 'abierto', 'media', '2026-12-07'),
       H('35', 'malezas', 'Maleza alta en calles del lote 35.', 'Guadañar y aplicar control según programa.', 'Lote sin maleza competitiva', 'Operario de malezas', '2026-12-10', 'abierto', 'baja', '2026-12-07')],
     firmas: { gen: null, campo: null }, estado: 'borrador', creado: Date.now(), actualizado: Date.now() };
@@ -324,10 +328,10 @@ function render() {
 
 /* ---------------- Tablero ---------------- */
 function dashData() {
-  const { per, sec } = S.dash; const tw = isoWeek(today());
+  const { per, sec: lot } = S.dash; const tw = isoWeek(today());
   const inPer = i => { if (per === 'all') return true; const n = +per; const d0 = addDays(today(), -7 * n); return i.fecha >= d0; };
-  const ins = [...S.insps.values()].filter(i => inPer(i) && (!sec || i.sector === sec));
-  const hs = []; ins.forEach(i => i.hallazgos.forEach(h => hs.push({ h, i })));
+  const ins = [...S.insps.values()].filter(i => inPer(i));
+  const hs = []; ins.forEach(i => i.hallazgos.forEach(h => { if (!lot || loteKey(h.lote) === lot) hs.push({ h, i }); }));
   return { ins, hs, tw };
 }
 function vDash() {
@@ -336,11 +340,12 @@ function vDash() {
   const pc = tot ? Math.round(cer / tot * 100) : 0;
   const cs = ins.map(cumpl).filter(v => v !== null); const cprom = cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : null;
   const chips = [['1', 'Esta semana'], ['4', 'Últimas 4 semanas'], ['13', 'Trimestre'], ['all', 'Todo']].map(([v, t]) => `<button class="chip ${S.dash.per === v ? 'on' : ''}" data-a="dper" data-v="${v}">${t}</button>`).join('');
-  const secOpts = `<option value="">Todos los sectores</option>` + S.cfg.sectores.map(s => `<option value="${esc(s.id)}" ${S.dash.sec === s.id ? 'selected' : ''}>${esc(s.n)}</option>`).join('');
-  // por sector
-  const bySec = S.cfg.sectores.map(s => { const x = hs.filter(z => z.i.sector === s.id); const ii = ins.filter(z => z.sector === s.id); const cc = ii.map(cumpl).filter(v => v !== null); return { s, n: x.length, cer: x.filter(z => z.h.estado === 'cerrado').length, ven: x.filter(z => vencido(z.h)).length, ins: ii.length, cum: cc.length ? cc.reduce((a, b) => a + b, 0) / cc.length : null }; });
+  const lotes = [...new Set(allH().map(z => loteKey(z.h.lote)))].sort(natCmp);
+  const secOpts = `<option value="">Todos los lotes</option>` + lotes.map(v => `<option value="${esc(v)}" ${S.dash.sec === v ? 'selected' : ''}>Lote ${esc(v)}</option>`).join('');
+  // por lote
+  const bySec = [...new Set(hs.map(z => loteKey(z.h.lote)))].map(v => { const x = hs.filter(z => loteKey(z.h.lote) === v); return { s: { n: 'Lote ' + v }, n: x.length, cer: x.filter(z => z.h.estado === 'cerrado').length, ven: x.filter(z => vencido(z.h)).length }; }).sort((a, b) => b.ven - a.ven || b.n - a.n).slice(0, 15);
   const maxS = Math.max(1, ...bySec.map(b => b.n));
-  const secBars = bySec.map(b => `<div class="bar"><div class="lbl"><b>${esc(b.s.n)}</b><span class="muted small">${b.n} hallazgos · ${b.ins} insp. · cumpl. ${pctTxt(b.cum)}</span></div><div class="track" style="width:${Math.max(8, b.n / maxS * 100)}%">${b.n ? `<i class="c-ok" style="width:${b.cer / b.n * 100}%"></i><i class="c-amb" style="width:${(b.n - b.cer - b.ven) / b.n * 100}%"></i><i class="c-red" style="width:${b.ven / b.n * 100}%"></i>` : ''}</div></div>`).join('');
+  const secBars = !bySec.length ? '<p class="muted">Sin hallazgos en el periodo.</p>' : bySec.map(b => `<div class="bar"><div class="lbl"><b>${esc(b.s.n)}</b><span class="muted small">${b.n} hallazgos · ${b.cer} cerrados${b.ven ? ' · ' + b.ven + ' vencidos' : ''}</span></div><div class="track" style="width:${Math.max(8, b.n / maxS * 100)}%">${b.n ? `<i class="c-ok" style="width:${b.cer / b.n * 100}%"></i><i class="c-amb" style="width:${(b.n - b.cer - b.ven) / b.n * 100}%"></i><i class="c-red" style="width:${b.ven / b.n * 100}%"></i>` : ''}</div></div>`).join('');
   // por categoría
   const byCat = CAT.map(c => ({ c, n: hs.filter(z => z.h.cat === c.id).length, open: hs.filter(z => z.h.cat === c.id && z.h.estado !== 'cerrado').length })).filter(x => x.n).sort((a, b) => b.n - a.n);
   const maxC = Math.max(1, ...byCat.map(b => b.n));
@@ -356,20 +361,20 @@ function vDash() {
   <div class="card hero"><div class="ring" style="--p:${pc}"><div><span><b>${pc}%</b><small>cerrados</small></span></div></div>
     <div class="kpis"><div class="kpi"><b>${tot}</b><span>Hallazgos</span></div><div class="kpi red"><b>${ven}</b><span>Vencidos</span></div><div class="kpi amb"><b>${abi + pro}</b><span>Abiertos o en proceso</span></div><div class="kpi ok"><b>${cer}</b><span>Cerrados</span></div><div class="kpi"><b>${ins.length}</b><span>Inspecciones</span></div><div class="kpi"><b>${pctTxt(cprom)}</b><span>Cumplimiento prom.</span></div></div></div>
   <div class="chips">${chips}</div>
-  <div class="filters"><select id="dsec" aria-label="Sector">${secOpts}</select></div>
+  <div class="filters"><select id="dsec" aria-label="Lote">${secOpts}</select></div>
   <div class="grid g2">
-    <div class="card"><h2>${ic('map')} Hallazgos por sector</h2><div class="bars">${secBars}</div><div class="legend"><span><i class="c-ok"></i>Cerrados</span><span><i class="c-amb"></i>Abiertos / en proceso</span><span><i class="c-red"></i>Vencidos</span></div></div>
+    <div class="card"><h2>${ic('map')} Hallazgos por lote</h2><div class="bars">${secBars}</div><div class="legend"><span><i class="c-ok"></i>Cerrados</span><span><i class="c-amb"></i>Abiertos / en proceso</span><span><i class="c-red"></i>Vencidos</span></div></div>
     <div class="card"><h2>${ic('leaf')} Por tipo de labor</h2><div class="bars">${catBars}</div></div>
     <div class="card"><h2>${ic('clock')} Por vencer y vencidos</h2><div class="list">${urgL}</div></div>
     <div class="card"><h2>${ic('user')} Responsables con pendientes</h2>${respT}</div>
   </div>
-  <div class="card"><h2>${ic('xls')} Informe consolidado</h2><p class="muted small" style="margin-top:-6px">Excel con resumen por sector, todos los hallazgos con su estado y la lista de inspecciones del periodo elegido.</p><button class="btn y block" data-a="xlsAll">${ic('down')} Exportar consolidado a Excel</button></div>`;
-  return shell('Tablero de la finca', `Semana ${tw.w} de ${tw.y} · ${esc(S.dash.sec ? secName(S.dash.sec) : 'todos los sectores')}`, body);
+  <div class="card"><h2>${ic('xls')} Informe consolidado</h2><p class="muted small" style="margin-top:-6px">Excel con resumen por lote, todos los hallazgos con su estado, la lista de inspecciones y una pestaña con el informe semanal de cada inspección del periodo.</p><button class="btn y block" data-a="xlsAll">${ic('down')} Exportar consolidado a Excel</button></div>`;
+  return shell('Tablero de la finca', `Semana ${tw.w} de ${tw.y} · ${esc(S.dash.sec ? 'lote ' + S.dash.sec : 'todos los lotes')}`, body);
 }
 function hItem({ h, i }) {
   const v = vencido(h); const cls = h.estado === 'cerrado' ? 'g' : v ? 'r' : 'y';
   const dd = h.fcierre ? (v ? `vencido hace ${daysBetween(h.fcierre, today())} d` : h.estado === 'cerrado' ? 'cerrado ' + fmtD(h.fcerrado || h.fcierre) : `cierra ${fmtD(h.fcierre)}`) : 'sin fecha';
-  return `<button class="item" data-a="openH" data-i="${esc(i.id)}" data-h="${esc(h.id)}"><span class="ic ${cls}">${ic(h.estado === 'cerrado' ? 'check' : 'flag')}</span><span class="tx"><b>${esc(ITEM[h.item] ? ITEM[h.item].n : CATN[h.cat] || 'Hallazgo')}</b><span>${esc(h.desc)}</span><span class="meta">${estadoBadge(h)}<span class="badge">${esc(secName(i.sector))} · lote ${esc(h.lote || '—')}</span><span class="badge">${esc(dd)}</span></span></span></button>`;
+  return `<button class="item" data-a="openH" data-i="${esc(i.id)}" data-h="${esc(h.id)}"><span class="ic ${cls}">${ic(h.estado === 'cerrado' ? 'check' : 'flag')}</span><span class="tx"><b>${esc(ITEM[h.item] ? ITEM[h.item].n : CATN[h.cat] || 'Hallazgo')}</b><span>${esc(h.desc)}</span><span class="meta">${estadoBadge(h)}<span class="badge">Lote ${esc(h.lote || '—')} · sem. ${esc(i.semana)}</span><span class="badge">${esc(dd)}</span></span></span></button>`;
 }
 
 /* ---------------- Lista de inspecciones ---------------- */
@@ -377,7 +382,7 @@ function vList() {
   const arr = [...S.insps.values()].sort((a, b) => (b.fecha + b.creado).localeCompare(a.fecha + a.creado));
   const body = arr.length ? `<div class="list">${arr.map(i => {
     const c = cumpl(i), ab = i.hallazgos.filter(h => h.estado !== 'cerrado').length;
-    return `<button class="item" data-a="openI" data-i="${esc(i.id)}"><span class="ic ${i.estado === 'firmada' ? 'g' : 'y'}">${ic(i.estado === 'firmada' ? 'pen' : 'list')}</span><span class="tx"><b>${esc(secName(i.sector))} · semana ${esc(i.semana)}</b><span>${fmtD(i.fecha)} · lotes ${esc(i.lotes || '—')}</span><span class="meta"><span class="badge leaf">Cumpl. ${pctTxt(c)}</span><span class="badge ${ab ? 'red' : 'ok'}">${i.hallazgos.length} hallazgos · ${ab} pend.</span>${i.estado === 'firmada' ? '<span class="badge ok">Firmada</span>' : '<span class="badge amb">Borrador</span>'}${i.demo ? '<span class="badge">Ejemplo</span>' : ''}</span></span>${ic('chev', 20)}</button>`;
+    return `<button class="item" data-a="openI" data-i="${esc(i.id)}"><span class="ic ${i.estado === 'firmada' ? 'g' : 'y'}">${ic(i.estado === 'firmada' ? 'pen' : 'list')}</span><span class="tx"><b>Semana ${esc(i.semana)} · ${fmtD(i.fecha)}</b><span>Lotes ${esc(i.lotes || '—')}</span><span class="meta"><span class="badge leaf">Cumpl. ${pctTxt(c)}</span><span class="badge ${ab ? 'red' : 'ok'}">${i.hallazgos.length} hallazgos · ${ab} pend.</span>${i.estado === 'firmada' ? '<span class="badge ok">Firmada</span>' : '<span class="badge amb">Borrador</span>'}${i.demo ? '<span class="badge">Ejemplo</span>' : ''}</span></span>${ic('chev', 20)}</button>`;
   }).join('')}</div>` : `<div class="card empty">${BANANA(80)}<h2 style="justify-content:center">Aún no hay inspecciones</h2><p>Empieza tu primer recorrido. La lista de chequeo te guía por cada labor.</p><button class="btn y" data-a="newInsp">${ic('plus')} Nueva inspección</button></div>`;
   return shell('Inspecciones', `${arr.length} registradas en este celular`, body);
 }
@@ -392,7 +397,7 @@ function newInsp() {
 }
 function vInsp() {
   const i = S.cur, lockd = i.estado === 'firmada';
-  const done = [!!(i.sector && i.fecha), Object.values(i.check).some(x => x.r), i.hallazgos.length > 0, !!(i.firmas.gen && i.firmas.campo)];
+  const done = [!!(i.lotes && i.fecha), Object.values(i.check).some(x => x.r), i.hallazgos.length > 0, !!(i.firmas.gen && i.firmas.campo)];
   const steps = `<div class="steps" role="tablist">${STEPS.map((s, k) => `<button role="tab" class="${S.step === k ? 'on' : ''} ${done[k] ? 'done' : ''}" data-a="step" data-v="${k}"><i>${done[k] && S.step !== k ? ic('check', 14, 3) : k + 1}</i>${s}</button>`).join('')}</div>`;
   let body = '';
   if (lockd) body += `<div class="banner">${ic('lock')}<div>Inspección firmada: los datos quedaron bloqueados. Puedes actualizar el estado de cada hallazgo desde Hallazgos.<br><button class="btn ghost sm" style="margin-top:8px" data-a="reopen">Reabrir para editar (borra las firmas)</button></div></div>`;
@@ -402,14 +407,14 @@ function vInsp() {
   if (S.step === 3) body += stepFirmas(i, lockd);
   body += `<div class="actbar">${S.step > 0 ? `<button class="btn ghost" data-a="step" data-v="${S.step - 1}">${ic('back')} Atrás</button>` : `<button class="btn ghost" data-a="goList">${ic('back')} Salir</button>`}${S.step < 3 ? `<button class="btn" data-a="step" data-v="${S.step + 1}">Siguiente</button>` : `<button class="btn y" data-a="xlsOne">${ic('xls')} Excel</button>`}</div>`;
   const c = cumpl(i);
-  return shell(`${esc(secName(i.sector))} · semana ${esc(i.semana)}`, `${fmtD(i.fecha)} · cumplimiento ${pctTxt(c)} · ${i.hallazgos.length} hallazgos`, steps + body);
+  return shell(`Semana ${esc(i.semana)}${i.lotes ? ' · lotes ' + esc(i.lotes) : ''}`, `${fmtD(i.fecha)} · cumplimiento ${pctTxt(c)} · ${i.hallazgos.length} hallazgos`, steps + body);
 }
 const dis = l => l ? 'disabled' : '';
 function dl(id, arr) { return `<datalist id="${id}">${arr.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; }
 function stepDatos(i, l) {
   return `<div class="card"><h2>${ic('map')} Datos de la inspección</h2>
   <div class="row2"><label class="f"><span>Fecha</span><input type="date" id="fFecha" data-b="fecha" value="${esc(i.fecha)}" ${dis(l)}></label><label class="f"><span>Semana</span><input type="number" id="fSem" data-b="semana" inputmode="numeric" value="${esc(i.semana)}" ${dis(l)}></label></div>
-  <label class="f"><span>Sector</span><input type="text" id="fSecN" list="dlSec" value="${esc(i.sector ? secName(i.sector) : '')}" placeholder="Escribe o elige el sector" autocomplete="off" ${dis(l)}></label>${dl('dlSec', S.cfg.sectores.map(s => s.n))}
+
   <label class="f"><span>Lotes recorridos</span><input type="text" id="fLotes" data-b="lotes" list="dlLot" value="${esc(i.lotes)}" placeholder="Ej. 4, 5, 8" autocomplete="off" ${dis(l)}>${dl('dlLot', S.cfg.lotes)}</label>
   <label class="f"><span>Supervisor general</span><input type="text" id="fSG" data-b="supGen" list="dlSG" value="${esc(i.supGen)}" autocomplete="off" ${dis(l)}></label>
   <label class="f"><span>Supervisor de campo</span><input type="text" id="fSC" data-b="supCampo" list="dlSC" value="${esc(i.supCampo)}" autocomplete="off" ${dis(l)}></label>
@@ -461,7 +466,7 @@ function sigPad(cv) {
 async function hallSheet(i, h, presetItem) {
   const isNew = !h; const l = i.estado === 'firmada';
   h = h ? JSON.parse(JSON.stringify(h)) : { id: uid(), lote: '', cat: presetItem ? ITEM[presetItem].cat : CAT[0].id, item: presetItem || '', desc: presetItem && i.check[presetItem] ? i.check[presetItem].n : '', sev: 'media', fotos: [], accion: '', entregable: '', resp: '', fcierre: addDays(today(), 7), estado: 'abierto', fecha: i.fecha, fcerrado: '', cierreNota: '', cierreFotos: [] };
-  h.cierreFotos = h.cierreFotos || [];
+  h.cierreFotos = h.cierreFotos || []; h.cierreDocs = h.cierreDocs || [];
   const itemOpts = c => `<option value="">— General de la categoría —</option>` + CAT.find(x => x.id === c).items.map(([id, n]) => `<option value="${id}" ${h.item === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const photoHtml = async (arr, key) => { let o = ''; for (const id of arr) { const p = await getPhoto(id); if (p) o += `<div class="ph"><img alt="Evidencia" src="${esc(p.d)}">${l && key === 'fotos' ? '' : `<button data-rmph="${esc(id)}" data-key="${key}" aria-label="Quitar foto">${ic('x', 14, 3)}</button>`}</div>`; } return o; };
   const body = `
@@ -470,7 +475,7 @@ async function hallSheet(i, h, presetItem) {
   <label class="f"><span>Tipo de labor</span><select id="hCat" ${dis(l)}>${CAT.map(c => `<option value="${c.id}" ${h.cat === c.id ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}</select></label>
   <label class="f"><span>Punto de la lista</span><select id="hItem" ${dis(l)}>${itemOpts(h.cat)}</select></label>
   <label class="f"><span>Hallazgo (qué se evidenció)</span><textarea id="hDesc" placeholder="Describe lo encontrado y dónde" ${dis(l)}>${esc(h.desc)}</textarea></label>
-  <div class="f" style="margin-bottom:12px"><span class="muted small" style="font-weight:600;display:block;margin-bottom:5px">Evidencia fotográfica</span><div class="photos" id="phF">${await photoHtml(h.fotos, 'fotos')}${l ? '' : `<label class="addph">${ic('cam', 26)}<input type="file" accept="image/*" capture="environment" multiple data-addph="fotos" aria-label="Agregar foto"></label>`}</div></div>
+  <div class="f" style="margin-bottom:12px"><span class="muted small" style="font-weight:600;display:block;margin-bottom:5px">Evidencia fotográfica (cámara o galería)</span><div class="photos" id="phF">${await photoHtml(h.fotos, 'fotos')}${l ? '' : `<label class="addph">${ic('cam', 24)}<span>Cámara</span><input type="file" accept="image/*" capture="environment" data-addph="fotos" aria-label="Tomar foto de evidencia"></label><label class="addph">${ic('img', 24)}<span>Galería</span><input type="file" accept="image/*" multiple data-addph="fotos" aria-label="Elegir de la galería de evidencia"></label>`}</div></div>
   <label class="f"><span>Acción acordada (plan de mejora)</span><textarea id="hAcc" placeholder="Qué se va a hacer" ${dis(l)}>${esc(h.accion)}</textarea>${l ? '' : `<div class="quick"><button type="button" data-a="sugg">Usar sugerencia</button></div>`}</label>
   <label class="f"><span>Entregable (cómo se verifica)</span><input type="text" id="hEnt" value="${esc(h.entregable)}" placeholder="Ej. Lote al día, registro fotográfico" ${dis(l)}></label>
   <label class="f"><span>Responsable</span><input type="text" id="hResp" list="dlR" value="${esc(h.resp)}" autocomplete="off" ${dis(l)}></label>${dl('dlR', S.cfg.resp)}
@@ -480,39 +485,54 @@ async function hallSheet(i, h, presetItem) {
     <div id="hCierre" class="${h.estado === 'cerrado' ? '' : 'hide'}" style="margin-top:12px">
       <label class="f"><span>Fecha en que se cerró</span><input type="date" id="hFcd" value="${esc(h.fcerrado || today())}"></label>
       <label class="f"><span>Nota de cierre</span><input type="text" id="hCn" value="${esc(h.cierreNota)}" placeholder="Cómo se verificó"></label>
-      <div class="photos" id="phC">${await photoHtml(h.cierreFotos, 'cierreFotos')}<label class="addph">${ic('cam', 26)}<input type="file" accept="image/*" capture="environment" multiple data-addph="cierreFotos" aria-label="Agregar foto de cierre"></label></div>
+      <div class="photos" id="phC">${await photoHtml(h.cierreFotos, 'cierreFotos')}<label class="addph">${ic('cam', 24)}<span>Cámara</span><input type="file" accept="image/*" capture="environment" data-addph="cierreFotos" aria-label="Tomar foto de cierre"></label><label class="addph">${ic('img', 24)}<span>Galería</span><input type="file" accept="image/*" multiple data-addph="cierreFotos" aria-label="Elegir de la galería de cierre"></label><label class="addph">${ic('doc', 24)}<span>Documento</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" multiple data-adddoc="1" aria-label="Cargar documento o imagen de cierre"></label></div>
+      <div class="docs" id="docC">${await docHtml(h.cierreDocs)}</div><p class="muted small" style="margin:6px 0 0">Soporte de cierre: foto, imagen de la galería o documento (PDF, Word, Excel), máximo 15 MB cada uno.</p>
     </div></div>
   <div class="btns" style="margin-top:14px">${isNew || l ? '' : `<button class="btn ghost" id="hDel">${ic('trash', 18)} Eliminar</button>`}<button class="btn" id="hSave">${ic('check')} Guardar hallazgo</button></div>`;
-  const newPhotos = [];
+  const newPhotos = [], newDocs = [];
   openSheet(isNew ? 'Nuevo hallazgo' : 'Hallazgo', body, sh => {
-    sheetClose = () => { newPhotos.forEach(id => delPhoto(id)); };
+    sheetClose = () => { newPhotos.forEach(id => delPhoto(id)); newDocs.forEach(id => DB.del('recs', 'doc:' + id)); };
     const cat = $('#hCat', sh); if (cat) cat.onchange = () => { h.cat = cat.value; h.item = ''; $('#hItem', sh).innerHTML = itemOpts(h.cat); };
     sh.addEventListener('click', async e => {
       const t = e.target.closest('button,[data-rmph]'); if (!t) return;
+      if (t.dataset.opendoc) { openDoc(t.dataset.opendoc); return; }
+      if (t.dataset.rmdoc) { h.cierreDocs = h.cierreDocs.filter(d => d.id !== t.dataset.rmdoc); t.closest('.doc').remove(); return; }
       if (t.dataset.fc) { $('#hFc', sh).value = addDays(today(), +t.dataset.fc); }
       else if (t.dataset.a === 'sugg') { const a = $('#hAcc', sh); if (!a.value.trim()) a.value = SUGG[$('#hCat', sh).value] || ''; else a.value += ' ' + (SUGG[$('#hCat', sh).value] || ''); }
       else if (t.dataset.est) { h.estado = t.dataset.est; $$('#hEst button', sh).forEach(b => b.classList.toggle('on', b === t)); $('#hCierre', sh).classList.toggle('hide', h.estado !== 'cerrado'); }
       else if (t.dataset.rmph) { const key = t.dataset.key; h[key] = h[key].filter(x => x !== t.dataset.rmph); t.parentElement.remove(); }
     });
     sh.addEventListener('change', async e => {
+      const dinp = e.target.closest('[data-adddoc]');
+      if (dinp) {
+        for (const file of Array.from(dinp.files || []).slice(0, 6)) {
+          if (file.size > 15 * 1024 * 1024) { toast('El archivo supera 15 MB: ' + file.name); continue; }
+          try {
+            if (/^image\//.test(file.type)) { const p = await compress(file); const id = await savePhoto(p.d, p.w, p.h); newPhotos.push(id); h.cierreFotos.push(id); const div = document.createElement('div'); div.className = 'ph'; div.innerHTML = `<img alt="Soporte de cierre" src="${esc(p.d)}"><button data-rmph="${esc(id)}" data-key="cierreFotos" aria-label="Quitar">${ic('x', 14, 3)}</button>`; dinp.closest('.photos').querySelector('.addph').before(div); continue; }
+            const meta = await saveDoc(file); newDocs.push(meta.id); h.cierreDocs.push(meta); $('#docC', sh).insertAdjacentHTML('beforeend', docRow(meta));
+          } catch (er) { toast('No se pudo leer ' + file.name); }
+        }
+        dinp.value = ''; return;
+      }
       const inp = e.target.closest('[data-addph]'); if (!inp) return; const key = inp.dataset.addph;
       for (const file of Array.from(inp.files || []).slice(0, 6)) {
-        try { const p = await compress(file); const id = await savePhoto(p.d, p.w, p.h); newPhotos.push(id); h[key].push(id); const div = document.createElement('div'); div.className = 'ph'; div.innerHTML = `<img alt="Evidencia" src="${esc(p.d)}"><button data-rmph="${esc(id)}" data-key="${key}" aria-label="Quitar foto">${ic('x', 14, 3)}</button>`; inp.parentElement.before(div); } catch (er) { toast('No se pudo leer la imagen'); }
+        try { const p = await compress(file); const id = await savePhoto(p.d, p.w, p.h); newPhotos.push(id); h[key].push(id); const div = document.createElement('div'); div.className = 'ph'; div.innerHTML = `<img alt="Evidencia" src="${esc(p.d)}"><button data-rmph="${esc(id)}" data-key="${key}" aria-label="Quitar foto">${ic('x', 14, 3)}</button>`; inp.closest('.photos').querySelector('.addph').before(div); } catch (er) { toast('No se pudo leer la imagen'); }
       }
       inp.value = '';
     });
-    const del = $('#hDel', sh); if (del) del.onclick = async () => { sheetClose = null; closeSheet(); if (await ask('¿Eliminar este hallazgo?', 'Eliminar', true)) { const old = i.hallazgos.find(x => x.id === h.id); if (old) [...old.fotos, ...(old.cierreFotos || [])].forEach(delPhoto); i.hallazgos = i.hallazgos.filter(x => x.id !== h.id); saveInsp(i, true); render(); } };
+    const del = $('#hDel', sh); if (del) del.onclick = async () => { sheetClose = null; closeSheet(); if (await ask('¿Eliminar este hallazgo?', 'Eliminar', true)) { const old = i.hallazgos.find(x => x.id === h.id); if (old) { [...old.fotos, ...(old.cierreFotos || [])].forEach(delPhoto); (old.cierreDocs || []).forEach(d => DB.del('recs', 'doc:' + d.id)); } i.hallazgos = i.hallazgos.filter(x => x.id !== h.id); saveInsp(i, true); render(); } };
     $('#hSave', sh).onclick = () => {
       const v = id => { const el = $(id, sh); return el ? el.value.trim() : ''; };
       if (!l) Object.assign(h, { lote: v('#hLote'), sev: v('#hSev'), cat: v('#hCat'), item: v('#hItem'), desc: v('#hDesc'), accion: v('#hAcc'), entregable: v('#hEnt'), resp: v('#hResp'), fcierre: v('#hFc') });
       if (!h.desc) { toast('Escribe qué se evidenció'); $('#hDesc', sh).focus(); return; }
       if (h.estado === 'cerrado') { h.fcerrado = v('#hFcd') || today(); h.cierreNota = v('#hCn'); } else { h.fcerrado = ''; }
+      const oldDocs = (i.hallazgos.find(x => x.id === h.id) || {}).cierreDocs || []; oldDocs.filter(d => !h.cierreDocs.some(n => n.id === d.id)).forEach(d => DB.del('recs', 'doc:' + d.id));
       const old = i.hallazgos.find(x => x.id === h.id);
       if (old) { [...old.fotos, ...(old.cierreFotos || [])].filter(id => !h.fotos.includes(id) && !h.cierreFotos.includes(id)).forEach(delPhoto); Object.assign(old, h); } else i.hallazgos.push(h);
       if (h.resp && !S.cfg.resp.includes(h.resp)) { S.cfg.resp.push(h.resp); saveCfg(); }
       rememberLote(h.lote);
       if (h.item && i.check[h.item] && !l) i.check[h.item].r = 'nc';
-      saveInsp(i, true); newPhotos.length = 0; sheetClose = null; closeSheet(); render(); toast('Hallazgo guardado');
+      saveInsp(i, true); newPhotos.length = 0; newDocs.length = 0; sheetClose = null; closeSheet(); render(); toast('Hallazgo guardado');
     };
   });
 }
@@ -524,14 +544,22 @@ function compress(file) {
   });
 }
 
+/* ---------------- Documentos de cierre (PDF, Word, Excel) ---------------- */
+const fileToB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
+async function saveDoc(file) { const id = uid(); const meta = { id, name: file.name.slice(0, 120), type: file.type || '', size: file.size }; await Vault.save('doc:' + id, { ...meta, b64: await fileToB64(file) }); return meta; }
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const docRow = d => `<div class="doc">${ic('doc', 20)}<span class="dn">${esc(d.name)}<small>${esc(kb(d.size))}</small></span><button type="button" class="btn ghost sm" data-opendoc="${esc(d.id)}">Descargar</button><button type="button" class="x" data-rmdoc="${esc(d.id)}" aria-label="Quitar documento">${ic('x', 16, 3)}</button></div>`;
+async function docHtml(arr) { return (arr || []).map(docRow).join(''); }
+async function openDoc(id) { const d = await Vault.load('doc:' + id).catch(() => null); if (!d) { toast('No se encontró el documento'); return; } await saveFile(d.name, b64bytes('x,' + d.b64), d.type || 'application/octet-stream'); }
+
 /* ---------------- Seguimiento de hallazgos ---------------- */
 function vHall() {
   const f = S.hf; const q = f.q.toLowerCase();
-  let arr = allH().filter(({ h, i }) => (f.est === 'all' || (f.est === 'pend' && h.estado !== 'cerrado') || (f.est === 'ven' && vencido(h)) || (f.est === 'cer' && h.estado === 'cerrado')) && (!f.sec || i.sector === f.sec) && (!q || [h.desc, h.resp, h.lote, h.accion, ITEM[h.item] && ITEM[h.item].n].join(' ').toLowerCase().includes(q)));
+  let arr = allH().filter(({ h, i }) => (f.est === 'all' || (f.est === 'pend' && h.estado !== 'cerrado') || (f.est === 'ven' && vencido(h)) || (f.est === 'cer' && h.estado === 'cerrado')) && (!f.sec || loteKey(h.lote) === f.sec) && (!q || [h.desc, h.resp, h.lote, h.accion, ITEM[h.item] && ITEM[h.item].n].join(' ').toLowerCase().includes(q)));
   arr.sort((a, b) => (vencido(b.h) - vencido(a.h)) || (a.h.fcierre || '9').localeCompare(b.h.fcierre || '9'));
   const all = allH(); const n = { pend: all.filter(x => x.h.estado !== 'cerrado').length, ven: all.filter(x => vencido(x.h)).length, cer: all.filter(x => x.h.estado === 'cerrado').length, all: all.length };
   const chips = [['pend', 'Pendientes'], ['ven', 'Vencidos'], ['cer', 'Cerrados'], ['all', 'Todos']].map(([v, t]) => `<button class="chip ${f.est === v ? 'on' : ''}" data-a="hest" data-v="${v}">${t} · ${n[v]}</button>`).join('');
-  const body = `<div class="card" style="padding:14px"><div class="chips">${chips}</div><div class="filters" style="margin:0"><select id="hsec" aria-label="Sector"><option value="">Todos los sectores</option>${S.cfg.sectores.map(s => `<option value="${esc(s.id)}" ${f.sec === s.id ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select><input type="search" id="hq" placeholder="Buscar responsable, lote, texto…" value="${esc(f.q)}" aria-label="Buscar"></div></div>
+  const body = `<div class="card" style="padding:14px"><div class="chips">${chips}</div><div class="filters" style="margin:0"><select id="hsec" aria-label="Lote"><option value="">Todos los lotes</option>${[...new Set(allH().map(z => loteKey(z.h.lote)))].sort(natCmp).map(v => `<option value="${esc(v)}" ${f.sec === v ? 'selected' : ''}>Lote ${esc(v)}</option>`).join('')}</select><input type="search" id="hq" placeholder="Buscar responsable, lote, texto…" value="${esc(f.q)}" aria-label="Buscar"></div></div>
   <div class="list" id="hlist">${arr.length ? arr.map(hItem).join('') : `<div class="card empty">${ic('check', 48, 1.5)}<p>No hay hallazgos con este filtro.</p></div>`}</div>`;
   return shell('Seguimiento de hallazgos', `${n.pend} pendientes · ${n.ven} vencidos`, body);
 }
@@ -542,8 +570,6 @@ function vCfg() {
   const tags = (key, ph) => `<div>${c[key].map((v, k) => `<span class="tag">${esc(v)}<button data-a="rmTag" data-key="${key}" data-k="${k}" aria-label="Quitar">${ic('x', 14, 3)}</button></span>`).join('') || '<p class="muted small">Sin nombres guardados.</p>'}</div><div class="addrow"><input type="text" id="add_${key}" placeholder="${ph}"><button class="btn sm" data-a="addTag" data-key="${key}" aria-label="Agregar">${ic('plus', 18)}</button></div>`;
   const body = `
   <div class="card"><h2>${ic('home')} Finca</h2><label class="f"><span>Empresa</span><input type="text" id="cEmp" data-c="empresa" value="${esc(c.empresa)}"></label><label class="f"><span>Nombre de la finca en el informe</span><input type="text" id="cFin" data-c="finca" value="${esc(c.finca)}"></label></div>
-  <div class="card"><h2>${ic('map')} Sectores guardados</h2><p class="muted small" style="margin-top:-6px">Se guardan solos cuando escribes un sector nuevo en una inspección. Aquí puedes corregir el nombre o quitarlos.</p>
-    ${c.sectores.length ? c.sectores.map((s, k) => `<div class="sectorrow" style="grid-template-columns:minmax(0,1fr) 44px"><input type="text" data-sec="${k}" data-f="n" value="${esc(s.n)}" aria-label="Nombre del sector"><button class="btn ghost sm" data-a="rmSec" data-k="${k}" aria-label="Quitar sector">${ic('trash', 18)}</button></div>`).join('') : '<p class="muted small">Aún no hay sectores.</p>'}</div>
   <div class="card"><h2>${ic('map')} Lotes guardados</h2>${tags('lotes', 'Lote')}</div>
   <div class="grid g2"><div class="card"><h2>${ic('user')} Supervisores generales</h2>${tags('supGen', 'Nombre')}</div><div class="card"><h2>${ic('user')} Supervisores de campo</h2>${tags('supCampo', 'Nombre')}</div></div>
   <div class="card"><h2>${ic('user')} Responsables frecuentes</h2>${tags('resp', 'Nombre o cargo')}</div>
@@ -551,7 +577,7 @@ function vCfg() {
     <p class="muted small">Los datos están solo en este celular, cifrados con una llave AES-256 que se crea en el propio equipo y no se puede copiar. La app no envía nada a internet ni a la nube. Si el celular se pierde o se borran los datos del navegador, se pierden: haz copia de seguridad cada semana y guárdala en el computador de la finca. La copia va cifrada con la clave que elijas.</p>
     <div class="btns"><button class="btn" data-a="backup">${ic('down')} Copia de seguridad</button><label class="btn ghost" style="position:relative">${ic('up')} Restaurar copia<input type="file" id="restore" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;cursor:pointer" aria-label="Restaurar copia"></label></div>
     <div class="btns" style="margin-top:10px">${[...S.insps.values()].some(i => i.demo) ? `<button class="btn ghost" data-a="rmDemo">Quitar datos de ejemplo</button>` : ''}<button class="btn danger" data-a="wipe">Borrar todo</button></div></div>
-  <p class="muted small" style="text-align:center">Versión 2.0 · Funciona sin conexión · Sin servidores, sin analítica, sin rastreo.</p>`;
+  <p class="muted small" style="text-align:center">Versión 3.0 · Funciona sin conexión · Sin servidores, sin analítica, sin rastreo.</p>`;
   return shell('Ajustes', 'Configura la finca y protege tus datos', body);
 }
 
@@ -573,15 +599,14 @@ function cropSig(d) {
     const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0; const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o.width, o.height); ox.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height); res(o.toDataURL('image/png'));
   }; im.onerror = () => res(d); im.src = d; });
 }
-async function xlsOne(i) {
-  toast('Generando Excel…');
+async function informeSheet(i, name) {
   // Réplica del formato guía "INFORME SEMANAL": mismos estilos (índices s=), anchos, combinadas, vista y página.
   const T = { title: 12, sub: 13, logo: 12, r3a: 14, r3: 15, sem: 4, box: 1, head: 5, txt: 2, ctr: 3, date: 6, dTop: 9, dMid: 10, dBot: 11, f: 6 };
   const cols = [11.54296875, 9.81640625, 54.7265625, 35.81640625, 27.1796875, 11.54296875, 15.453125, 14.453125];
   const rows = [], heights = {}, merges = ['A1:B2', 'C1:H1', 'C2:H2', 'A3:H3'], images = [];
   rows[0] = [{ v: '', s: T.logo }, { v: '', s: T.logo }, { v: String(S.cfg.finca || '').toUpperCase(), s: T.title }, ...Array(5).fill({ v: '', s: T.title })]; heights[0] = 23.5;
   rows[1] = [{ v: '', s: T.logo }, { v: '', s: T.logo }, { v: 'INFORME SEMANAL', s: T.sub }, ...Array(5).fill({ v: '', s: T.sub })]; heights[1] = 44.5;
-  const info = [secName(i.sector) !== 'Sin sector' ? 'SECTOR: ' + secName(i.sector) : '', i.lotes ? 'LOTES: ' + i.lotes : '', i.supGen ? 'SUP. GENERAL: ' + i.supGen : '', i.supCampo ? 'SUP. CAMPO: ' + i.supCampo : ''].filter(Boolean).join('     ');
+  const info = [i.lotes ? 'LOTES: ' + i.lotes : '', i.supGen ? 'SUP. GENERAL: ' + i.supGen : '', i.supCampo ? 'SUP. CAMPO: ' + i.supCampo : ''].filter(Boolean).join('     ');
   rows[2] = [{ v: info, s: T.sub }, ...Array(7).fill({ v: '', s: T.sub })]; heights[2] = 31.5;
   rows[3] = [{ v: 'SEMANA', s: T.sem }, { v: +i.semana || i.semana, s: T.sem }, ...Array(6).fill({ v: '', s: T.box })];
   rows[4] = ['FECHA', 'LOTE', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA Y RESPONSABLE', 'FECHA CIERRE', 'FIRMA SUP. GENERAL', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: T.head })); heights[4] = 29;
@@ -597,6 +622,7 @@ async function xlsOne(i) {
     if (!groups.length || groups[groups.length - 1].d !== fd) groups.push({ d: fd, a: r, b: r }); else groups[groups.length - 1].b = r;
     const parts = [h.accion]; if (h.resp) parts.push('Responsable: ' + h.resp); if (h.entregable) parts.push('Entregable: ' + h.entregable);
     if (h.estado === 'cerrado') parts.push(`Cerrado el ${fmtD(h.fcerrado || h.fcierre)}${h.cierreNota ? ': ' + h.cierreNota : ''}`);
+    if ((h.cierreDocs || []).length) parts.push('Soporte de cierre: ' + h.cierreDocs.map(d => d.name).join(', '));
     const acc = parts.filter(Boolean).join('\n');
     rows[r] = [{ v: '', s: T.date }, { v: h.lote, s: T.ctr }, { v: h.desc, s: T.txt }, { v: '', s: T.txt }, { v: acc, s: T.txt }, { v: h.fcierre, s: T.f, t: 'd' }, { v: '', s: T.box }, { v: '', s: T.box }];
     let hpt = Math.max(lines(h.desc, 58), lines(acc, 27)) * 14.5 + 14;
@@ -620,37 +646,49 @@ async function xlsOne(i) {
   }
   // Filas en blanco con bordes hasta la fila 24, como el formato
   while (r < 24) { rows[r] = [...Array(6).fill({ v: '', s: T.txt }).map((c, k) => ({ v: '', s: k === 1 ? T.ctr : T.txt })), { v: '', s: T.box }, { v: '', s: T.box }]; r++; }
-  const sheets = [{ name: String(i.semana), cols, rows, heights, merges, images, raw: {
-    view: '<sheetView tabSelected="1" view="pageBreakPreview" zoomScale="85" zoomScaleNormal="100" zoomScaleSheetLayoutView="85" workbookViewId="0"><selection activeCell="C2" sqref="C2:H2"/>',
+  return { name: name || String(i.semana), cols, rows, heights, merges, images, raw: {
+    view: `<sheetView ${name ? '' : 'tabSelected="1" '}view="pageBreakPreview" zoomScale="85" zoomScaleNormal="100" zoomScaleSheetLayoutView="85" workbookViewId="0"><selection activeCell="C2" sqref="C2:H2"/>`,
     fmt: '<sheetFormatPr baseColWidth="10" defaultRowHeight="14.5"/>',
-    page: '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" scale="48" orientation="portrait"/>' } }];
-  const out = XLSX_MINI.build(sheets, { title: 'Informe semanal ' + i.semana, author: i.supGen || '' }, window.TPL_XLSX || {});
-  const name = `Inspeccion_${secName(i.sector).replace(/[^\wáéíóúñÁÉÍÓÚÑ-]+/g, '_')}_Sem${i.semana}_${i.fecha}.xlsx`;
-  await saveFile(name, out, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    page: '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" scale="48" orientation="portrait"/>' } };
+}
+async function xlsOne(i) {
+  toast('Generando Excel…');
+  const out = XLSX_MINI.build([await informeSheet(i)], { title: 'Informe semanal ' + i.semana, author: i.supGen || '' }, window.TPL_XLSX || {});
+  await saveFile(`Informe_semanal_Sem${i.semana}_${i.fecha}.xlsx`, out, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 async function xlsAll() {
-  const X = XLSX_MINI.S; const { ins, hs } = dashData();
+  toast('Generando consolidado…');
+  // Mismo estilo del formato guía (s=5 encabezado, 2 texto, 3 centrado, 6 fecha, 4 negrita, 12/13 títulos, 1 caja)
+  const T = { head: 5, txt: 2, ctr: 3, date: 6, bold: 4, title: 12, sub: 13, box: 1 };
+  const { ins, hs } = dashData();
   const per = { '1': 'esta semana', '4': 'últimas 4 semanas', '13': 'último trimestre', all: 'todo el historial' }[S.dash.per];
-  const r1 = [[null, { v: `${S.cfg.empresa} · ${S.cfg.finca}`.toUpperCase(), s: X.title }], [null, { v: `INSPECCIÓN DE CAMPO · CONSOLIDADO · ${per}`.toUpperCase(), s: X.sub }], []];
+  const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
   const tot = hs.length, cer = hs.filter(x => x.h.estado === 'cerrado').length, ven = hs.filter(x => vencido(x.h)).length;
-  r1.push(['HALLAZGOS', 'CERRADOS', 'PENDIENTES', 'VENCIDOS', '% CIERRE', 'INSPECCIONES'].map(v => ({ v, s: X.head })));
-  r1.push([{ v: tot, s: X.big }, { v: cer, s: X.big }, { v: tot - cer, s: X.big }, { v: ven, s: X.big }, { v: tot ? cer / tot : '', s: X.pct }, { v: ins.length, s: X.big }]);
+  const r1 = [[{ v: '', s: T.title }, { v: String(S.cfg.finca || '').toUpperCase(), s: T.title }, ...Array(6).fill({ v: '', s: T.title })], [{ v: '', s: T.title }, { v: `CONSOLIDADO DE INSPECCIONES · ${per}`.toUpperCase(), s: T.sub }, ...Array(6).fill({ v: '', s: T.sub })], []];
+  r1.push(['HALLAZGOS', 'CERRADOS', 'PENDIENTES', 'VENCIDOS', '% CIERRE', 'INSPECCIONES', 'CUMPLIMIENTO PROM.'].map(v => ({ v, s: T.head })));
+  const cs = ins.map(cumpl).filter(v => v !== null);
+  r1.push([tot, cer, tot - cer, ven, pc(cer, tot), ins.length, cs.length ? Math.round(cs.reduce((a, b) => a + b, 0) / cs.length * 100) + '%' : '—'].map(v => ({ v, s: T.ctr })));
   r1.push([]);
-  r1.push(['SECTOR', 'INSPECCIONES', 'HALLAZGOS', 'ABIERTOS', 'EN PROCESO', 'CERRADOS', 'VENCIDOS', '% CIERRE', '% CUMPLIMIENTO'].map(v => ({ v, s: X.head })));
-  S.cfg.sectores.forEach(s => { const x = hs.filter(z => z.i.sector === s.id); const ii = ins.filter(z => z.sector === s.id); const cc = ii.map(cumpl).filter(v => v !== null); const c = x.filter(z => z.h.estado === 'cerrado').length; r1.push([{ v: s.n, s: X.bodyB }, { v: ii.length, s: X.center }, { v: x.length, s: X.center }, { v: x.filter(z => z.h.estado === 'abierto' && !vencido(z.h)).length, s: X.center }, { v: x.filter(z => z.h.estado === 'proceso' && !vencido(z.h)).length, s: X.center }, { v: c, s: X.center }, { v: x.filter(z => vencido(z.h)).length, s: X.center }, { v: x.length ? c / x.length : '', s: X.pct }, { v: cc.length ? cc.reduce((a, b) => a + b, 0) / cc.length : '', s: X.pct }]); });
-  r1.push([]); r1.push(['LABOR', 'HALLAZGOS', 'PENDIENTES', 'CERRADOS'].map(v => ({ v, s: X.head })));
-  CAT.forEach(c => { const x = hs.filter(z => z.h.cat === c.id); if (x.length) r1.push([{ v: c.n, s: X.bodyB }, { v: x.length, s: X.center }, { v: x.filter(z => z.h.estado !== 'cerrado').length, s: X.center }, { v: x.filter(z => z.h.estado === 'cerrado').length, s: X.center }]); });
-  const H = ['SEMANA', 'FECHA', 'SECTOR', 'LOTE', 'LABOR', 'PUNTO', 'HALLAZGO', 'SEVERIDAD', 'ACCIÓN ACORDADA', 'ENTREGABLE', 'RESPONSABLE', 'FECHA CIERRE', 'ESTADO', 'DÍAS VENCIDO', 'FECHA CERRADO', 'SUP. CAMPO'];
-  const r2 = [H.map(v => ({ v, s: X.head }))];
-  hs.sort((a, b) => (a.i.fecha).localeCompare(b.i.fecha)).forEach(({ h, i }) => r2.push([{ v: +i.semana || '', s: X.center }, { v: h.fecha || i.fecha, s: X.date, t: 'd' }, { v: secName(i.sector), s: X.body }, { v: h.lote, s: X.center }, { v: CATN[h.cat] || '', s: X.body }, { v: ITEM[h.item] ? ITEM[h.item].n : '', s: X.body }, { v: h.desc, s: X.body }, { v: SEV[h.sev] || '', s: X.center }, { v: h.accion, s: X.body }, { v: h.entregable, s: X.body }, { v: h.resp, s: X.body }, { v: h.fcierre, s: X.date, t: 'd' }, { v: estTxt(h), s: estStyle(h) }, { v: vencido(h) ? daysBetween(h.fcierre, today()) : '', s: X.center }, { v: h.fcerrado, s: X.date, t: 'd' }, { v: i.supCampo, s: X.body }]));
-  const r3 = [['SEMANA', 'FECHA', 'SECTOR', 'LOTES', 'SUP. GENERAL', 'SUP. CAMPO', '% CUMPLIMIENTO', 'HALLAZGOS', 'PENDIENTES', 'ESTADO'].map(v => ({ v, s: X.head }))];
-  ins.sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(i => r3.push([{ v: +i.semana || '', s: X.center }, { v: i.fecha, s: X.date, t: 'd' }, { v: secName(i.sector), s: X.body }, { v: i.lotes, s: X.body }, { v: i.supGen, s: X.body }, { v: i.supCampo, s: X.body }, { v: cumpl(i) ?? '', s: X.pct }, { v: i.hallazgos.length, s: X.center }, { v: i.hallazgos.filter(h => h.estado !== 'cerrado').length, s: X.center }, { v: i.estado === 'firmada' ? 'Firmada' : 'Borrador', s: i.estado === 'firmada' ? X.closed : X.proc }]));
+  r1.push(['LOTE', 'HALLAZGOS', 'ABIERTOS', 'EN PROCESO', 'CERRADOS', 'VENCIDOS', '% CIERRE'].map(v => ({ v, s: T.head })));
+  [...new Set(hs.map(z => loteKey(z.h.lote)))].sort(natCmp).forEach(v => { const x = hs.filter(z => loteKey(z.h.lote) === v); const c = x.filter(z => z.h.estado === 'cerrado').length; r1.push([{ v, s: T.bold }, ...[x.length, x.filter(z => z.h.estado === 'abierto' && !vencido(z.h)).length, x.filter(z => z.h.estado === 'proceso' && !vencido(z.h)).length, c, x.filter(z => vencido(z.h)).length, pc(c, x.length)].map(n => ({ v: n, s: T.ctr }))]); });
+  r1.push([]); r1.push(['LABOR', 'HALLAZGOS', 'PENDIENTES', 'CERRADOS'].map(v => ({ v, s: T.head })));
+  CAT.forEach(c => { const x = hs.filter(z => z.h.cat === c.id); if (x.length) r1.push([{ v: c.n, s: T.bold }, ...[x.length, x.filter(z => z.h.estado !== 'cerrado').length, x.filter(z => z.h.estado === 'cerrado').length].map(n => ({ v: n, s: T.ctr }))]); });
+  const H = ['SEMANA', 'FECHA', 'LOTE', 'LABOR', 'PUNTO', 'HALLAZGO', 'SEVERIDAD', 'ACCIÓN ACORDADA', 'ENTREGABLE', 'RESPONSABLE', 'FECHA CIERRE', 'ESTADO', 'DÍAS VENCIDO', 'FECHA CERRADO', 'SOPORTE DE CIERRE', 'SUP. CAMPO'];
+  const r2 = [H.map(v => ({ v, s: T.head }))];
+  [...hs].sort((a, b) => (a.h.fecha || a.i.fecha).localeCompare(b.h.fecha || b.i.fecha)).forEach(({ h, i }) => r2.push([{ v: +i.semana || '', s: T.ctr }, { v: h.fecha || i.fecha, s: T.date, t: 'd' }, { v: h.lote, s: T.ctr }, { v: CATN[h.cat] || '', s: T.txt }, { v: ITEM[h.item] ? ITEM[h.item].n : '', s: T.txt }, { v: h.desc, s: T.txt }, { v: SEV[h.sev] || '', s: T.ctr }, { v: h.accion, s: T.txt }, { v: h.entregable, s: T.txt }, { v: h.resp, s: T.txt }, { v: h.fcierre, s: T.date, t: 'd' }, { v: estTxt(h), s: T.bold }, { v: vencido(h) ? daysBetween(h.fcierre, today()) : '', s: T.ctr }, { v: h.fcerrado, s: T.date, t: 'd' }, { v: [(h.cierreFotos || []).length ? (h.cierreFotos.length + ' foto(s)') : '', ...(h.cierreDocs || []).map(d => d.name)].filter(Boolean).join(', '), s: T.txt }, { v: i.supCampo, s: T.txt }]));
+  const r3 = [['SEMANA', 'FECHA', 'LOTES', 'SUP. GENERAL', 'SUP. CAMPO', '% CUMPLIMIENTO', 'HALLAZGOS', 'PENDIENTES', 'ESTADO', 'PESTAÑA DEL INFORME'].map(v => ({ v, s: T.head }))];
+  const sorted = [...ins].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const used = new Set(['Resumen', 'Hallazgos', 'Inspecciones']); const tabName = i => { let n = 'Sem ' + i.semana, k = 2; while (used.has(n)) n = `Sem ${i.semana} (${k++})`; used.add(n); return n; };
+  const tabs = [];
+  for (const i of sorted) { const n = tabName(i); tabs.push(await informeSheet(i, n)); r3.push([{ v: +i.semana || '', s: T.ctr }, { v: i.fecha, s: T.date, t: 'd' }, { v: i.lotes, s: T.txt }, { v: i.supGen, s: T.txt }, { v: i.supCampo, s: T.txt }, { v: pctTxt(cumpl(i)), s: T.ctr }, { v: i.hallazgos.length, s: T.ctr }, { v: i.hallazgos.filter(h => h.estado !== 'cerrado').length, s: T.ctr }, { v: i.estado === 'firmada' ? 'Firmada' : 'Borrador', s: T.bold }, { v: n, s: T.ctr }]); }
+  const lg = logoImg(0, 0, 200, 80);
   const sheets = [
-    { name: 'Resumen', cols: [30, 14, 14, 14, 14, 14, 14, 12, 16], rows: r1, merges: ['A1:A2', 'B1:I1', 'B2:I2'], heights: { 0: 32, 1: 24, 4: 34 }, images: [logoImg(0, 0, 200, 60)] },
-    { name: 'Hallazgos', cols: [9, 11, 14, 9, 20, 26, 46, 11, 42, 26, 20, 12, 12, 10, 12, 20], rows: r2, freeze: 1, filter: `A1:P${Math.max(2, r2.length)}` },
-    { name: 'Inspecciones', cols: [9, 11, 14, 16, 22, 22, 14, 11, 11, 11], rows: r3, freeze: 1, filter: `A1:J${Math.max(2, r3.length)}` },
+    { name: 'Resumen', cols: [30, 14, 14, 14, 14, 14, 18, 4], rows: r1, merges: ['A1:A2', 'B1:G1', 'B2:G2'], heights: { 0: 32, 1: 32, 4: 24 }, images: lg ? [lg] : [], landscape: false },
+    { name: 'Hallazgos', cols: [9, 11, 9, 20, 26, 46, 11, 42, 26, 20, 12, 12, 10, 12, 28, 20], rows: r2, freeze: 1, filter: `A1:P${Math.max(2, r2.length)}` },
+    { name: 'Inspecciones', cols: [9, 11, 16, 22, 22, 14, 11, 11, 11, 18], rows: r3, freeze: 1, filter: `A1:J${Math.max(2, r3.length)}` },
+    ...tabs,
   ];
-  const out = XLSX_MINI.build(sheets, { title: 'Consolidado de inspecciones', author: S.cfg.finca });
+  const out = XLSX_MINI.build(sheets, { title: 'Consolidado de inspecciones', author: S.cfg.finca }, window.TPL_XLSX || {});
   await saveFile(`Consolidado_inspecciones_${today()}.xlsx`, out, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
@@ -714,7 +752,7 @@ const A = {
   },
   unsign: b => { const i = S.cur; i.firmas[b.dataset.k] = null; i.estado = 'borrador'; i.huella = ''; saveInsp(i, true); render(); },
   reopen: async () => { if (!await ask('Al reabrir se borran las dos firmas y habrá que firmar de nuevo.', 'Reabrir')) return; const i = S.cur; i.firmas = { gen: null, campo: null }; i.estado = 'borrador'; i.huella = ''; saveInsp(i, true); render(); },
-  delInsp: async () => { if (!await ask('¿Eliminar esta inspección y todas sus fotos? No se puede deshacer.', 'Eliminar', true)) return; const i = S.cur; i.hallazgos.forEach(h => [...h.fotos, ...(h.cierreFotos || [])].forEach(delPhoto)); S.insps.delete(i.id); await DB.del('recs', 'insp:' + i.id); S.cur = null; go('inspecciones'); toast('Inspección eliminada'); },
+  delInsp: async () => { if (!await ask('¿Eliminar esta inspección y todas sus fotos? No se puede deshacer.', 'Eliminar', true)) return; const i = S.cur; i.hallazgos.forEach(h => { [...h.fotos, ...(h.cierreFotos || [])].forEach(delPhoto); (h.cierreDocs || []).forEach(d => DB.del('recs', 'doc:' + d.id)); }); S.insps.delete(i.id); await DB.del('recs', 'insp:' + i.id); S.cur = null; go('inspecciones'); toast('Inspección eliminada'); },
   xlsOne: () => xlsOne(S.cur).catch(e => { console.error(e); toast('No se pudo generar el Excel'); }),
   xlsAll: () => xlsAll().catch(e => { console.error(e); toast('No se pudo generar el Excel'); }),
   addTag: b => { const key = b.dataset.key; const inp = $('#add_' + key); const v = inp.value.trim(); if (v && !S.cfg[key].includes(v)) { S.cfg[key].push(v); saveCfg(); render(); } },
