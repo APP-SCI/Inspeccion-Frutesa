@@ -209,7 +209,7 @@ async function saveFile(name, data, mime) {
 function renderWelcome() {
   $('#app').innerHTML = `<div class="lock">${LEAVES}<div class="box">
     <div class="mark logo">${LOGO_IMG}</div>
-    <h1>Inspección de campo</h1><p>Finca FRUTESA. Registra el recorrido, los hallazgos y las firmas aunque no haya señal.</p>
+    <h1>Inspección de campo</h1><p>${esc((S.cfg && S.cfg.finca) || 'Finca El Silencio')}. Registra el recorrido, los hallazgos y las firmas aunque no haya señal.</p>
     <button class="btn y block" id="wGo">Empezar</button>
     <label class="chk"><input type="checkbox" id="demo" checked> Cargar inspección de ejemplo (semana 49)</label>
     <div class="sec"><span>${ic('wifi', 15)} Funciona sin señal</span><span>${ic('shield', 15)} Cifrado AES-256</span><span>${ic('lock', 15)} Nada sale del celular</span></div>
@@ -265,7 +265,7 @@ async function loadDemo() {
   const check = {}; CAT.forEach(c => c.items.forEach(([k]) => { check[k] = { r: c.id === 'emp' ? 'na' : 'c', n: '' }; }));
   ['amarre', 'embolse', 'deshije', 'plcanal', 'brujas', 'poblacion', 'sigatoka', 'herbicida'].forEach(k => { check[k].r = 'nc'; });
   const i = {
-    id, demo: true, fecha: f, semana: 49, anio: 2026, sector: '', lotes: '4, 5, 8, 12-14', supGen: 'Supervisor general (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: 'Inspección de ejemplo tomada del informe semanal 49.', check,
+    id, demo: true, fecha: f, semana: 49, anio: 2026, sector: '', lotes: '4, 5, 8, 12-14', supGen: 'Administrador (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: 'Inspección de ejemplo tomada del informe semanal 49.', check,
     hallazgos: [
       H('8', 'amarre', 'Amarre y embolse atrasado en la cinta verde y amarilla, en la muela del lote 8, frente al parqueadero.', 'Retroalimentación al parcelero con el supervisor de campo; compromiso de hacer dos vueltas de embolse y amarre para evitar atrasos.', 'Lote al día en embolse y amarre', 'Parcelero lote 8', f, 'cerrado', 'media'),
       H('5 y 13', 'plcanal', 'Plantas dentro del canal CP4 y espacios aprovechables; el operario de resiembra aporcaba sin deshijar.', 'Sacar las plantas del canal, deshijar, aporcar plantas embalconadas y resembrar la semilla aprovechable en los espacios.', 'Canal CP4 libre y espacios resembrados', 'Operario resiembra', '2026-12-01', 'proceso', 'media'),
@@ -282,7 +282,7 @@ async function loadDemo() {
   // segunda inspección de ejemplo en otro sector para el tablero
   const id2 = uid(); const c2 = {}; CAT.forEach(c => c.items.forEach(([k]) => { c2[k] = { r: c.id === 'emp' ? 'na' : 'c', n: '' }; }));
   ['canales', 'malezas'].forEach(k => { c2[k].r = 'nc'; });
-  const j = { id: id2, demo: true, fecha: '2026-12-07', semana: 50, anio: 2026, sector: '', lotes: '33-36', supGen: 'Supervisor general (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: '', check: c2,
+  const j = { id: id2, demo: true, fecha: '2026-12-07', semana: 50, anio: 2026, sector: '', lotes: '33-36', supGen: 'Administrador (ejemplo)', supCampo: 'Supervisor de campo (ejemplo)', obs: '', check: c2,
     hallazgos: [H('34', 'canales', 'Canal secundario con sedimento y maleza que frena el drenaje.', 'Programar limpieza del canal secundario con cuadrilla de drenajes.', 'Canal limpio con registro fotográfico', 'Cuadrilla de drenajes', '2026-12-14', 'abierto', 'media', '2026-12-07'),
       H('35', 'malezas', 'Maleza alta en calles del lote 35.', 'Guadañar y aplicar control según programa.', 'Lote sin maleza competitiva', 'Operario de malezas', '2026-12-10', 'abierto', 'baja', '2026-12-07')],
     firmas: { gen: null, campo: null }, estado: 'borrador', creado: Date.now(), actualizado: Date.now() };
@@ -303,7 +303,7 @@ const go = h => { if (location.hash === '#' + h) route(); else location.hash = h
 
 function shell(title, sub, body) {
   const v = S.view, on = n => v === n || (n === 'inspecciones' && v === 'insp') ? 'on' : '';
-  return `<header class="top">${LEAVES}<div class="row"><div class="brand"><div class="mark logo">${LOGO_IMG}</div><div><b>Inspección de campo</b><small>Finca ${esc(S.cfg.empresa)}</small></div></div></div>
+  return `<header class="top">${LEAVES}<div class="row"><div class="brand"><div class="mark logo">${LOGO_IMG}</div><div><b>Inspección de campo</b><small>${esc(S.cfg.finca || "Finca El Silencio")}</small></div></div></div>
   <h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</header>
   <main id="main">${S.storeOk ? '' : `<div class="banner red">${ic('alert')} <div>Este navegador no permite guardar datos. Lo que registres se perderá al cerrar.</div></div>`}${body}</main>
   <nav class="tabs" aria-label="Secciones"><div class="in">
@@ -416,7 +416,7 @@ function stepDatos(i, l) {
   <div class="row2"><label class="f"><span>Fecha</span><input type="date" id="fFecha" data-b="fecha" value="${esc(i.fecha)}" ${dis(l)}></label><label class="f"><span>Semana</span><input type="number" id="fSem" data-b="semana" inputmode="numeric" value="${esc(i.semana)}" ${dis(l)}></label></div>
 
   <label class="f"><span>Lotes recorridos</span><input type="text" id="fLotes" data-b="lotes" list="dlLot" value="${esc(i.lotes)}" placeholder="Ej. 4, 5, 8" autocomplete="off" ${dis(l)}>${dl('dlLot', S.cfg.lotes)}</label>
-  <label class="f"><span>Supervisor general</span><input type="text" id="fSG" data-b="supGen" list="dlSG" value="${esc(i.supGen)}" autocomplete="off" ${dis(l)}></label>
+  <label class="f"><span>Administrador</span><input type="text" id="fSG" data-b="supGen" list="dlSG" value="${esc(i.supGen)}" autocomplete="off" ${dis(l)}></label>
   <label class="f"><span>Supervisor de campo</span><input type="text" id="fSC" data-b="supCampo" list="dlSC" value="${esc(i.supCampo)}" autocomplete="off" ${dis(l)}></label>
   <label class="f"><span>Observaciones generales</span><textarea id="fObs" data-b="obs" ${dis(l)}>${esc(i.obs)}</textarea></label>
   ${dl('dlSG', S.cfg.supGen)}${dl('dlSC', S.cfg.supCampo)}
@@ -441,7 +441,7 @@ function stepFirmas(i, l) {
   const pad2 = (k, t, name) => { const f = i.firmas[k]; return `<div class="card"><h2>${ic('pen')} ${t}</h2><p class="muted small" style="margin:-6px 0 10px">${esc(name || 'Escribe el nombre en Datos')}</p>${f ? `<div class="sigimg"><img alt="Firma ${esc(t)}" src="${esc(f.img)}"></div><div class="signed">${ic('check', 18, 3)} Firmado el ${esc(new Date(f.t).toLocaleString('es-CO'))}</div>${l ? '' : `<button class="btn ghost sm" style="margin-top:10px" data-a="unsign" data-k="${k}">Volver a firmar</button>`}` : `<div class="sig"><canvas id="sig_${k}" aria-label="Área de firma ${esc(t)}"></canvas><div class="ln"></div><div class="hint">Firme aquí con el dedo</div></div><div class="btns" style="margin-top:10px"><button class="btn ghost sm" data-a="sigClr" data-k="${k}">Limpiar</button><button class="btn sm" data-a="sigOk" data-k="${k}">${ic('check', 18)} Guardar firma</button></div>`}</div>`; };
   const ab = i.hallazgos.filter(h => !h.accion || !h.resp || !h.fcierre).length;
   return `${ab ? `<div class="banner">${ic('alert')}<div>${ab} hallazgo(s) sin plan de mejora, responsable o fecha de cierre. Complétalos antes de firmar.</div></div>` : ''}
-  <div class="grid g2">${pad2('gen', 'Supervisor general', i.supGen)}${pad2('campo', 'Supervisor de campo', i.supCampo)}</div>
+  <div class="grid g2">${pad2('gen', 'Administrador', i.supGen)}${pad2('campo', 'Supervisor de campo', i.supCampo)}</div>
   ${i.huella ? `<p class="muted small">Huella de integridad: <b>${esc(i.huella)}</b>. Va impresa en el Excel; si alguien cambia los datos firmados, la huella ya no coincide.</p>` : ''}
   <div class="card"><h2>${ic('xls')} Informe en Excel</h2><p class="muted small" style="margin-top:-6px">Formato del informe semanal: fecha, lote, hallazgo, evidencia con foto, acción acordada, entregable, responsable, fecha de cierre, estado y las dos firmas. Incluye hoja con la lista de chequeo.</p><button class="btn y block" data-a="xlsOne">${ic('down')} Descargar Excel de esta inspección</button></div>`;
 }
@@ -571,7 +571,7 @@ function vCfg() {
   const body = `
   <div class="card"><h2>${ic('home')} Finca</h2><label class="f"><span>Empresa</span><input type="text" id="cEmp" data-c="empresa" value="${esc(c.empresa)}"></label><label class="f"><span>Nombre de la finca en el informe</span><input type="text" id="cFin" data-c="finca" value="${esc(c.finca)}"></label></div>
   <div class="card"><h2>${ic('map')} Lotes guardados</h2>${tags('lotes', 'Lote')}</div>
-  <div class="grid g2"><div class="card"><h2>${ic('user')} Supervisores generales</h2>${tags('supGen', 'Nombre')}</div><div class="card"><h2>${ic('user')} Supervisores de campo</h2>${tags('supCampo', 'Nombre')}</div></div>
+  <div class="grid g2"><div class="card"><h2>${ic('user')} Administradores</h2>${tags('supGen', 'Nombre')}</div><div class="card"><h2>${ic('user')} Supervisores de campo</h2>${tags('supCampo', 'Nombre')}</div></div>
   <div class="card"><h2>${ic('user')} Responsables frecuentes</h2>${tags('resp', 'Nombre o cargo')}</div>
   <div class="card"><h2>${ic('shield')} Seguridad y copias</h2>
     <p class="muted small">Los datos están solo en este celular, cifrados con una llave AES-256 que se crea en el propio equipo y no se puede copiar. La app no envía nada a internet ni a la nube. Si el celular se pierde o se borran los datos del navegador, se pierden: haz copia de seguridad cada semana y guárdala en el computador de la finca. La copia va cifrada con la clave que elijas.</p>
@@ -606,10 +606,10 @@ async function informeSheet(i, name) {
   const rows = [], heights = {}, merges = ['A1:B2', 'C1:H1', 'C2:H2', 'A3:H3'], images = [];
   rows[0] = [{ v: '', s: T.logo }, { v: '', s: T.logo }, { v: String(S.cfg.finca || '').toUpperCase(), s: T.title }, ...Array(5).fill({ v: '', s: T.title })]; heights[0] = 23.5;
   rows[1] = [{ v: '', s: T.logo }, { v: '', s: T.logo }, { v: 'INFORME SEMANAL', s: T.sub }, ...Array(5).fill({ v: '', s: T.sub })]; heights[1] = 44.5;
-  const info = [i.lotes ? 'LOTES: ' + i.lotes : '', i.supGen ? 'SUP. GENERAL: ' + i.supGen : '', i.supCampo ? 'SUP. CAMPO: ' + i.supCampo : ''].filter(Boolean).join('     ');
+  const info = [i.lotes ? 'LOTES: ' + i.lotes : '', i.supGen ? 'ADMINISTRADOR: ' + i.supGen : '', i.supCampo ? 'SUP. CAMPO: ' + i.supCampo : ''].filter(Boolean).join('     ');
   rows[2] = [{ v: info, s: T.sub }, ...Array(7).fill({ v: '', s: T.sub })]; heights[2] = 31.5;
   rows[3] = [{ v: 'SEMANA', s: T.sem }, { v: +i.semana || i.semana, s: T.sem }, ...Array(6).fill({ v: '', s: T.box })];
-  rows[4] = ['FECHA', 'LOTE', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA Y RESPONSABLE', 'FECHA CIERRE', 'FIRMA SUP. GENERAL', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: T.head })); heights[4] = 29;
+  rows[4] = ['FECHA', 'LOTE', 'HALLAZGO', 'EVIDENCIA', 'ACCIÓN ACORDADA Y RESPONSABLE', 'FECHA CIERRE', 'FIRMA ADMINISTRADOR', 'FIRMA SUP. CAMPO'].map(v => ({ v, s: T.head })); heights[4] = 29;
   const W = c => XLSX_MINI.colPxOf({ cols }, c);
   const lg = logoImg(0, 0, 150, 84); if (lg) { lg.dx = Math.max(2, (W(0) + W(1) - lg.w) / 2); lg.dy = Math.max(2, ((23.5 + 44.5) / 0.75 - lg.h) / 2); images.push(lg); }
   const sigs = {};
@@ -676,7 +676,7 @@ async function xlsAll() {
   const H = ['SEMANA', 'FECHA', 'LOTE', 'LABOR', 'PUNTO', 'HALLAZGO', 'SEVERIDAD', 'ACCIÓN ACORDADA', 'ENTREGABLE', 'RESPONSABLE', 'FECHA CIERRE', 'ESTADO', 'DÍAS VENCIDO', 'FECHA CERRADO', 'SOPORTE DE CIERRE', 'SUP. CAMPO'];
   const r2 = [H.map(v => ({ v, s: T.head }))];
   [...hs].sort((a, b) => (a.h.fecha || a.i.fecha).localeCompare(b.h.fecha || b.i.fecha)).forEach(({ h, i }) => r2.push([{ v: +i.semana || '', s: T.ctr }, { v: h.fecha || i.fecha, s: T.date, t: 'd' }, { v: h.lote, s: T.ctr }, { v: CATN[h.cat] || '', s: T.txt }, { v: ITEM[h.item] ? ITEM[h.item].n : '', s: T.txt }, { v: h.desc, s: T.txt }, { v: SEV[h.sev] || '', s: T.ctr }, { v: h.accion, s: T.txt }, { v: h.entregable, s: T.txt }, { v: h.resp, s: T.txt }, { v: h.fcierre, s: T.date, t: 'd' }, { v: estTxt(h), s: T.bold }, { v: vencido(h) ? daysBetween(h.fcierre, today()) : '', s: T.ctr }, { v: h.fcerrado, s: T.date, t: 'd' }, { v: [(h.cierreFotos || []).length ? (h.cierreFotos.length + ' foto(s)') : '', ...(h.cierreDocs || []).map(d => d.name)].filter(Boolean).join(', '), s: T.txt }, { v: i.supCampo, s: T.txt }]));
-  const r3 = [['SEMANA', 'FECHA', 'LOTES', 'SUP. GENERAL', 'SUP. CAMPO', '% CUMPLIMIENTO', 'HALLAZGOS', 'PENDIENTES', 'ESTADO', 'PESTAÑA DEL INFORME'].map(v => ({ v, s: T.head }))];
+  const r3 = [['SEMANA', 'FECHA', 'LOTES', 'ADMINISTRADOR', 'SUP. CAMPO', '% CUMPLIMIENTO', 'HALLAZGOS', 'PENDIENTES', 'ESTADO', 'PESTAÑA DEL INFORME'].map(v => ({ v, s: T.head }))];
   const sorted = [...ins].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const used = new Set(['Resumen', 'Hallazgos', 'Inspecciones']); const tabName = i => { let n = 'Sem ' + i.semana, k = 2; while (used.has(n)) n = `Sem ${i.semana} (${k++})`; used.add(n); return n; };
   const tabs = [];
@@ -744,7 +744,7 @@ const A = {
   sigClr: b => pads[b.dataset.k] && pads[b.dataset.k].clear(),
   sigOk: async b => {
     const i = S.cur, k = b.dataset.k, p = pads[k]; if (!p || !p.dirty) { toast('Primero firme en el recuadro'); return; }
-    const nm = k === 'gen' ? i.supGen : i.supCampo; if (!nm) { toast('Escribe el nombre del supervisor en Datos'); return; }
+    const nm = k === 'gen' ? i.supGen : i.supCampo; if (!nm) { toast(k === 'gen' ? 'Escribe el nombre del administrador en Datos' : 'Escribe el nombre del supervisor de campo en Datos'); return; }
     const s = p.png(); i.firmas[k] = { img: s.img, t: Date.now(), nombre: nm };
     if (i.firmas.gen && i.firmas.campo) { i.estado = 'firmada'; i.huella = await huella(i); [i.supGen].forEach(n => n && !S.cfg.supGen.includes(n) && S.cfg.supGen.push(n)); [i.supCampo].forEach(n => n && !S.cfg.supCampo.includes(n) && S.cfg.supCampo.push(n)); saveCfg(); toast('Inspección firmada y bloqueada'); }
     else toast('Firma guardada');
